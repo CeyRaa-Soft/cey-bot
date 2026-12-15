@@ -1,0 +1,188 @@
+'use client'
+
+import React, { useEffect, useState } from 'react'
+import { CheckCircle2, RefreshCw, ShoppingBag, XCircle } from 'lucide-react'
+import { apiFetch } from '@/lib/api'
+import { formatCurrency } from '@/lib/types'
+import { Button, Card, EmptyState, PageHeader } from '@/components/ui/primitives'
+
+export default function OrdersPage() {
+  const [orders, setOrders] = useState<any[]>([])
+  const [statusFilter, setStatusFilter] = useState('')
+  const [loading, setLoading] = useState(true)
+  const [syncingId, setSyncingId] = useState<string | null>(null)
+  const [feedback, setFeedback] = useState('')
+
+  const loadOrders = async () => {
+    setLoading(true)
+    try {
+      const qs = statusFilter ? `?status=${statusFilter}` : ''
+      const data = await apiFetch<any[]>(`/api/orders${qs}`)
+      setOrders(data)
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  useEffect(() => {
+    loadOrders()
+  }, [statusFilter])
+
+  const syncToCeyRaa = async (id: string) => {
+    setSyncingId(id)
+    setFeedback('')
+    try {
+      const res = await apiFetch<any>(`/api/orders/${id}/sync`, { method: 'POST' })
+      if (res.success) {
+        setFeedback(`Order synced & confirmed in CeyRaa! External ID: ${res.order.externalOrderId}`)
+      } else {
+        setFeedback(`CeyRaa sync failed: ${res.error}`)
+      }
+      await loadOrders()
+    } catch (e: any) {
+      setFeedback(e.message)
+    } finally {
+      setSyncingId(null)
+    }
+  }
+
+  const cancelOrder = async (id: string) => {
+    if (!confirm('Mark this order as cancelled?')) return
+    await apiFetch(`/api/orders/${id}/status`, {
+      method: 'PATCH',
+      body: JSON.stringify({ status: 'CANCELLED' })
+    })
+    await loadOrders()
+  }
+
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        title="Orders Management"
+        subtitle="Track AI-collected pending orders and confirmed orders synced directly to CeyRaa backend"
+        actions={
+          <select
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value)}
+            className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+          >
+            <option value="">All Order Statuses</option>
+            <option value="PENDING_CONFIRMATION">Pending Confirmation</option>
+            <option value="CONFIRMED">Confirmed in CeyRaa</option>
+            <option value="SYNC_FAILED">Sync Failed</option>
+            <option value="CANCELLED">Cancelled</option>
+          </select>
+        }
+      />
+
+      {feedback && (
+        <div className="rounded-lg border border-indigo-200 bg-indigo-50 px-4 py-3 text-xs font-medium text-indigo-800">
+          {feedback}
+        </div>
+      )}
+
+      {loading ? (
+        <div className="py-12 text-center text-sm text-slate-500">Loading orders...</div>
+      ) : orders.length === 0 ? (
+        <Card>
+          <EmptyState
+            icon={<ShoppingBag className="h-6 w-6" />}
+            title="No WhatsApp orders yet"
+            description="When the AI collects customer name, phone, address, product, colour, size, and quantity, orders are submitted directly to CeyRaa or queued here as Pending Confirmation."
+          />
+        </Card>
+      ) : (
+        <Card className="overflow-x-auto">
+          <table className="w-full text-left text-sm">
+            <thead className="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600">
+              <tr>
+                <th className="px-4 py-3">Order Ref</th>
+                <th className="px-4 py-3">Customer & Delivery</th>
+                <th className="px-4 py-3">Items</th>
+                <th className="px-4 py-3">Total / COD</th>
+                <th className="px-4 py-3">Status</th>
+                <th className="px-4 py-3 text-right">CeyRaa Sync</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {orders.map((o) => {
+                const items = Array.isArray(o.items) ? o.items : []
+                return (
+                  <tr key={o.id} className="hover:bg-slate-50/70">
+                    <td className="px-4 py-3">
+                      <p className="font-mono text-xs font-bold text-slate-900">
+                        {o.externalOrderId || o.orderNumber}
+                      </p>
+                      <p className="text-[11px] text-slate-500">
+                        By {o.createdByType} · {new Date(o.createdAt).toLocaleDateString()}
+                      </p>
+                    </td>
+                    <td className="px-4 py-3 text-xs">
+                      <p className="font-semibold text-slate-900">{o.customerName}</p>
+                      <p className="text-slate-600">{o.phone1}</p>
+                      <p className="max-w-xs truncate text-slate-500">{o.deliveryAddress}</p>
+                    </td>
+                    <td className="px-4 py-3 text-xs space-y-1">
+                      {items.map((it: any, idx: number) => (
+                        <div key={idx}>
+                          <strong>{it.designCode}</strong> {it.designName} · {it.color} / {it.size}{' '}
+                          × {it.quantity}
+                        </div>
+                      ))}
+                    </td>
+                    <td className="px-4 py-3 text-xs">
+                      <p className="font-bold text-slate-900">{formatCurrency(o.totalAmount)}</p>
+                      <p className="text-slate-500">
+                        {o.isAlreadyPaid ? 'Prepaid' : `COD: ${formatCurrency(o.totalPayable)}`}
+                      </p>
+                    </td>
+                    <td className="px-4 py-3">
+                      <span
+                        className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                          o.status === 'CONFIRMED'
+                            ? 'bg-emerald-50 text-emerald-700'
+                            : o.status === 'PENDING_CONFIRMATION'
+                              ? 'bg-amber-50 text-amber-700'
+                              : 'bg-rose-50 text-rose-700'
+                        }`}
+                      >
+                        {o.status === 'CONFIRMED' && <CheckCircle2 className="h-3 w-3" />}
+                        {o.status}
+                      </span>
+                      {o.syncError && (
+                        <p className="mt-1 max-w-xs text-[11px] text-rose-600">{o.syncError}</p>
+                      )}
+                    </td>
+                    <td className="px-4 py-3 text-right">
+                      {!o.syncedToBackend && o.status !== 'CANCELLED' ? (
+                        <div className="flex justify-end gap-1.5">
+                          <Button
+                            size="sm"
+                            onClick={() => syncToCeyRaa(o.id)}
+                            disabled={syncingId === o.id}
+                          >
+                            <RefreshCw
+                              className={`h-3.5 w-3.5 ${syncingId === o.id ? 'animate-spin' : ''}`}
+                            />
+                            Confirm in CeyRaa
+                          </Button>
+                          <Button size="sm" variant="ghost" onClick={() => cancelOrder(o.id)}>
+                            <XCircle className="h-4 w-4 text-rose-600" />
+                          </Button>
+                        </div>
+                      ) : (
+                        <span className="text-xs text-emerald-700 font-medium">
+                          {o.syncedToBackend ? 'Synced ✓' : '—'}
+                        </span>
+                      )}
+                    </td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
+        </Card>
+      )}
+    </div>
+  )
+}
