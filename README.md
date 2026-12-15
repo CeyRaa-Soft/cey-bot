@@ -36,7 +36,7 @@ npm run dev
 ```
 
 Open `http://localhost:3000` and sign in with the auto-seeded account:
-- **Admin**: `admin@ceyraa.lk` / `Admin@123`
+- **Admin**: `info.ceyraa@gmail.com` / `Admin@123`
 - **Agent**: `sales@ceyraa.lk` / `Agent@123`
 
 ---

@@ -7,7 +7,7 @@ import { Button, Card } from '@/components/ui/primitives'
 
 export default function LoginPage() {
   const { login } = useAuth()
-  const [email, setEmail] = useState('admin@ceyraa.lk')
+  const [email, setEmail] = useState('info.ceyraa@gmail.com')
   const [password, setPassword] = useState('Admin@123')
   const [error, setError] = useState('')
   const [submitting, setSubmitting] = useState(false)
@@ -55,7 +55,7 @@ export default function LoginPage() {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 className="w-full rounded-lg border border-slate-300 py-2 pl-9 pr-3 text-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
-                placeholder="admin@ceyraa.lk"
+                placeholder="info.ceyraa@gmail.com"
               />
             </div>
           </div>
@@ -82,7 +82,7 @@ export default function LoginPage() {
 
         <div className="mt-6 rounded-lg bg-slate-50 p-3 text-[11px] text-slate-500">
           <p className="font-semibold text-slate-700">Seeded Demo Accounts:</p>
-          <p>Admin: admin@ceyraa.lk / Admin@123</p>
+          <p>Admin: info.ceyraa@gmail.com / Admin@123</p>
           <p>Agent: sales@ceyraa.lk / Agent@123</p>
         </div>
       </Card>
