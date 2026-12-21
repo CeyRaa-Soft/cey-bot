@@ -357,12 +357,43 @@ export default function InboxPage() {
                         </p>
                       )}
 
+                      {(m.replyToPreview || m.replyToMediaUrl) && (
+                        <div
+                          className={`mb-2 flex items-center gap-2 rounded-lg border-l-4 px-2.5 py-1.5 text-xs ${
+                            isOutbound
+                              ? 'border-white/70 bg-white/15 text-white/95'
+                              : 'border-indigo-500 bg-slate-100 text-slate-700'
+                          }`}
+                        >
+                          {m.replyToMediaUrl && (
+                            <img
+                              src={m.replyToMediaUrl}
+                              alt="Quoted item"
+                              className="h-9 w-9 shrink-0 rounded object-cover"
+                            />
+                          )}
+                          <div className="min-w-0">
+                            <p className="text-[10px] font-semibold opacity-75">
+                              Replying to {m.replyToDesignCode ? `(${m.replyToDesignCode})` : 'message'}
+                            </p>
+                            <p className="truncate text-xs">
+                              {m.replyToPreview || 'Photo message'}
+                            </p>
+                          </div>
+                        </div>
+                      )}
+
                       {m.mediaUrl && m.messageType === 'IMAGE' && (
-                        <img
-                          src={m.mediaUrl}
-                          alt={m.mediaCaption || 'Product photo'}
-                          className="mb-2 max-h-60 rounded-lg object-cover"
-                        />
+                        <a href={m.mediaUrl} target="_blank" rel="noreferrer" className="block mb-2">
+                          <img
+                            src={m.mediaUrl}
+                            alt={m.mediaCaption || 'Shared image'}
+                            className="max-h-64 rounded-lg object-cover"
+                            onError={(e) => {
+                              ;(e.currentTarget as HTMLImageElement).style.display = 'none'
+                            }}
+                          />
+                        </a>
                       )}
                       {m.mediaUrl && m.messageType === 'VIDEO' && (
                         <video src={m.mediaUrl} controls className="mb-2 max-h-60 rounded-lg" />
