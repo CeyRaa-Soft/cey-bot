@@ -1,7 +1,8 @@
 'use client'
 
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import {
+  AlertCircle,
   Bot,
   Check,
   CheckCheck,
@@ -17,13 +18,7 @@ import {
   User
 } from 'lucide-react'
 import { apiFetch } from '@/lib/api'
-import {
-  ALL_LEAD_STATUSES,
-  formatCurrency,
-  formatRelativeTime,
-  LEAD_STATUS_META,
-  LeadStatus
-} from '@/lib/types'
+import { formatCurrency, formatRelativeTime } from '@/lib/types'
 import { Button, EmptyState, LeadStatusBadge } from '@/components/ui/primitives'
 
 export default function InboxPage() {
@@ -31,51 +26,62 @@ export default function InboxPage() {
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [activeConv, setActiveConv] = useState<any | null>(null)
   const [search, setSearch] = useState('')
-  const [filterMode, setFilterMode] = useState<'ALL' | 'AI' | 'HUMAN' | 'UNREAD'>('ALL')
+  const [filterMode, setFilterMode] = useState<'ALL' | 'NEEDS_HUMAN' | 'AI' | 'UNREAD'>('ALL')
 
   const [replyText, setReplyText] = useState('')
   const [imageUrl, setImageUrl] = useState('')
   const [showImageInput, setShowImageInput] = useState(false)
   const [sending, setSending] = useState(false)
 
-  // AI reply suggestion
   const [suggestion, setSuggestion] = useState<any | null>(null)
   const [loadingSuggestion, setLoadingSuggestion] = useState(false)
-
-  // Notes
   const [noteInput, setNoteInput] = useState('')
-
-  // Simulate inbound message modal
-  const [showSimModal, setShowSimModal] = useState(false)
-  const [simPhone, setSimPhone] = useState('94771234567')
-  const [simName, setSimName] = useState('Kasuni Silva')
-  const [simMsg, setSimMsg] = useState('Hi, meke price kiyada? M size thiyenawada?')
-  const [simAdId, setSimAdId] = useState('')
+  const bottomRef = useRef<HTMLDivElement | null>(null)
+  const prevMsgCountRef = useRef<number>(0)
 
   const loadConversations = async () => {
     const params = new URLSearchParams()
     if (search) params.set('search', search)
-    if (filterMode === 'AI' || filterMode === 'HUMAN') params.set('handlerMode', filterMode)
+    if (filterMode === 'AI') params.set('handlerMode', 'AI')
     if (filterMode === 'UNREAD') params.set('unreadOnly', 'true')
-    const list = await apiFetch<any[]>(`/api/conversations?${params.toString()}`)
-    setConversations(list)
-    if (!selectedId && list.length > 0) {
-      setSelectedId(list[0].id)
-    }
+    const list = await apiFetch<any[]>(`/api/bot/conversations?${params.toString()}`)
+    const filtered =
+      filterMode === 'NEEDS_HUMAN'
+        ? list.filter((c) => c.needsHumanAttention || c.handlerMode === 'HUMAN')
+        : list
+    setConversations(filtered)
+    setSelectedId((curr) => curr || (filtered.length > 0 ? filtered[0].id : null))
   }
 
   const loadConversationDetail = async (id: string) => {
-    const detail = await apiFetch<any>(`/api/conversations/${id}`)
+    const detail = await apiFetch<any>(`/api/bot/conversations/${id}`)
     setActiveConv(detail)
-    setSuggestion(null)
+    const count = detail?.messages?.length || 0
+    if (count > prevMsgCountRef.current) {
+      prevMsgCountRef.current = count
+      setTimeout(() => bottomRef.current?.scrollIntoView({ behavior: 'smooth' }), 80)
+    }
   }
 
+  // Live auto-polling for conversation list (every 4s)
   useEffect(() => {
-    loadConversations()
+    loadConversations().catch(() => undefined)
+    const timer = setInterval(() => {
+      if (!document.hidden) loadConversations().catch(() => undefined)
+    }, 4000)
+    return () => clearInterval(timer)
   }, [search, filterMode])
 
+  // Live auto-polling for active chat thread (every 3s)
   useEffect(() => {
-    if (selectedId) loadConversationDetail(selectedId)
+    if (!selectedId) return
+    prevMsgCountRef.current = 0
+    setSuggestion(null)
+    loadConversationDetail(selectedId).catch(() => undefined)
+    const timer = setInterval(() => {
+      if (!document.hidden) loadConversationDetail(selectedId).catch(() => undefined)
+    }, 3000)
+    return () => clearInterval(timer)
   }, [selectedId])
 
   const handleSendManualReply = async (e?: React.FormEvent) => {
@@ -83,16 +89,17 @@ export default function InboxPage() {
     if (!activeConv || (!replyText.trim() && !imageUrl.trim())) return
     setSending(true)
     try {
-      await apiFetch(`/api/conversations/${activeConv.id}/messages`, {
+      await apiFetch(`/api/bot/conversations/${activeConv.id}/messages`, {
         method: 'POST',
         body: JSON.stringify(
           imageUrl.trim()
             ? {
                 messageType: 'IMAGE',
                 mediaUrl: imageUrl.trim(),
-                mediaCaption: replyText.trim() || undefined
+                mediaCaption: replyText.trim() || undefined,
+                pauseAiOnManualReply: true
               }
-            : { messageType: 'TEXT', content: replyText.trim() }
+            : { messageType: 'TEXT', content: replyText.trim(), pauseAiOnManualReply: true }
         )
       })
       setReplyText('')
@@ -108,7 +115,7 @@ export default function InboxPage() {
 
   const handleToggleAi = async () => {
     if (!activeConv) return
-    await apiFetch(`/api/conversations/${activeConv.id}/ai-toggle`, {
+    await apiFetch(`/api/bot/conversations/${activeConv.id}/ai-toggle`, {
       method: 'PATCH',
       body: JSON.stringify({ aiEnabled: !activeConv.aiEnabled })
     })
@@ -120,7 +127,7 @@ export default function InboxPage() {
     if (!activeConv) return
     setLoadingSuggestion(true)
     try {
-      const res = await apiFetch(`/api/ai/conversations/${activeConv.id}/suggest`, {
+      const res = await apiFetch(`/api/bot/ai/conversations/${activeConv.id}/suggest`, {
         method: 'POST'
       })
       setSuggestion(res)
@@ -129,42 +136,14 @@ export default function InboxPage() {
     }
   }
 
-  const handleLeadStatusChange = async (status: LeadStatus) => {
-    if (!activeConv?.lead?.id) return
-    await apiFetch(`/api/leads/${activeConv.lead.id}`, {
-      method: 'PATCH',
-      body: JSON.stringify({ status })
-    })
-    await loadConversationDetail(activeConv.id)
-    await loadConversations()
-  }
-
   const handleAddNote = async () => {
     if (!activeConv?.lead?.id || !noteInput.trim()) return
-    await apiFetch(`/api/leads/${activeConv.lead.id}/notes`, {
+    await apiFetch(`/api/bot/leads/${activeConv.lead.id}/notes`, {
       method: 'POST',
       body: JSON.stringify({ content: noteInput.trim() })
     })
     setNoteInput('')
     await loadConversationDetail(activeConv.id)
-  }
-
-  const handleSimulateInbound = async (e: React.FormEvent) => {
-    e.preventDefault()
-    await apiFetch('/api/whatsapp/simulate-inbound', {
-      method: 'POST',
-      body: JSON.stringify({
-        phone: simPhone,
-        customerName: simName,
-        message: simMsg,
-        adId: simAdId.trim() || undefined
-      })
-    })
-    setShowSimModal(false)
-    setTimeout(async () => {
-      await loadConversations()
-      if (selectedId) await loadConversationDetail(selectedId)
-    }, 800)
   }
 
   const windowOpen =
@@ -177,9 +156,10 @@ export default function InboxPage() {
         <div className="border-b border-slate-200 p-3.5 space-y-2.5">
           <div className="flex items-center justify-between">
             <h1 className="text-base font-bold text-slate-900">WhatsApp Inbox</h1>
-            <Button size="sm" variant="outline" onClick={() => setShowSimModal(true)}>
-              + Simulate
-            </Button>
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">
+              <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-500" />
+              Live
+            </span>
           </div>
           <div className="relative">
             <Search className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-slate-400" />
@@ -191,7 +171,14 @@ export default function InboxPage() {
             />
           </div>
           <div className="grid grid-cols-4 gap-1 rounded-lg bg-slate-100 p-0.5 text-[11px]">
-            {(['ALL', 'UNREAD', 'AI', 'HUMAN'] as const).map((tab) => (
+            {(
+              [
+                ['ALL', 'All'],
+                ['NEEDS_HUMAN', 'Human'],
+                ['AI', 'AI'],
+                ['UNREAD', 'Unread']
+              ] as const
+            ).map(([tab, label]) => (
               <button
                 key={tab}
                 onClick={() => setFilterMode(tab)}
@@ -199,7 +186,7 @@ export default function InboxPage() {
                   filterMode === tab ? 'bg-white text-indigo-700 shadow-sm' : 'text-slate-600'
                 }`}
               >
-                {tab}
+                {label}
               </button>
             ))}
           </div>
@@ -210,7 +197,7 @@ export default function InboxPage() {
             <EmptyState
               icon={<MessageSquare className="h-5 w-5" />}
               title="No conversations yet"
-              description="Connect your Meta webhook or click '+ Simulate' to test an ad click conversation."
+              description="New WhatsApp messages sent to your CeyRaa number appear here live automatically."
             />
           ) : (
             conversations.map((c) => {
@@ -239,16 +226,26 @@ export default function InboxPage() {
                       {c.lastMessagePreview || 'No messages'}
                     </p>
                     <div className="mt-1.5 flex items-center justify-between gap-1">
-                      <span
-                        className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold ${
-                          c.aiEnabled
-                            ? 'bg-emerald-50 text-emerald-700'
-                            : 'bg-amber-50 text-amber-700'
-                        }`}
-                      >
-                        {c.aiEnabled ? <Bot className="h-2.5 w-2.5" /> : <User className="h-2.5 w-2.5" />}
-                        {c.aiEnabled ? 'AI Active' : 'Human'}
-                      </span>
+                      {c.needsHumanAttention ? (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-800">
+                          <AlertCircle className="h-2.5 w-2.5" /> Needs Human
+                        </span>
+                      ) : (
+                        <span
+                          className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                            c.aiEnabled
+                              ? 'bg-emerald-50 text-emerald-700'
+                              : 'bg-sky-50 text-sky-700'
+                          }`}
+                        >
+                          {c.aiEnabled ? (
+                            <Bot className="h-2.5 w-2.5" />
+                          ) : (
+                            <User className="h-2.5 w-2.5" />
+                          )}
+                          {c.aiEnabled ? 'AI Active' : 'Human'}
+                        </span>
+                      )}
                       {c.unreadCount > 0 && (
                         <span className="rounded-full bg-indigo-600 px-1.5 py-0.5 text-[10px] font-bold text-white">
                           {c.unreadCount}
@@ -270,7 +267,7 @@ export default function InboxPage() {
             <EmptyState
               icon={<MessageSquare className="h-6 w-6" />}
               title="Select a WhatsApp conversation"
-              description="Choose a customer thread from the left to view messages, inspect AI decisions, or take over manually."
+              description="Choose a customer thread from the left to read messages or reply directly."
             />
           </div>
         ) : (
@@ -284,7 +281,7 @@ export default function InboxPage() {
                   </h2>
                   <span className="text-xs text-slate-400">{activeConv.customer?.phone}</span>
                 </div>
-                <div className="mt-0.5 flex items-center gap-2 text-[11px]">
+                <div className="mt-0.5 flex flex-wrap items-center gap-2 text-[11px]">
                   <span
                     className={
                       windowOpen ? 'text-emerald-600 font-medium' : 'text-amber-600 font-medium'
@@ -293,9 +290,14 @@ export default function InboxPage() {
                     <Clock className="mr-1 inline h-3 w-3" />
                     {windowOpen ? 'Inside 24h Meta window' : 'Outside 24h window (Templates only)'}
                   </span>
-                  {activeConv.escalationReason && (
-                    <span className="rounded bg-rose-50 px-1.5 py-0.5 text-rose-700">
-                      Escalated: {activeConv.escalationReason}
+                  {activeConv.needsHumanAttention && (
+                    <span className="rounded bg-amber-100 px-2 py-0.5 font-semibold text-amber-800">
+                      AI stayed silent · {activeConv.escalationReason || 'Waiting for human reply'}
+                    </span>
+                  )}
+                  {!activeConv.aiEnabled && !activeConv.needsHumanAttention && (
+                    <span className="rounded bg-sky-50 px-2 py-0.5 font-medium text-sky-700">
+                      Human handling · AI stepped back
                     </span>
                   )}
                 </div>
@@ -309,7 +311,7 @@ export default function InboxPage() {
                   disabled={loadingSuggestion}
                 >
                   <Sparkles className="h-3.5 w-3.5 text-indigo-600" />
-                  {loadingSuggestion ? 'Thinking...' : 'AI Suggest'}
+                  {loadingSuggestion ? 'Thinking...' : 'AI Draft'}
                 </Button>
                 <Button
                   size="sm"
@@ -318,7 +320,7 @@ export default function InboxPage() {
                 >
                   {activeConv.aiEnabled ? (
                     <>
-                      <PauseCircle className="h-3.5 w-3.5 text-amber-600" /> Pause AI (Take Over)
+                      <PauseCircle className="h-3.5 w-3.5 text-amber-600" /> Lock AI Off
                     </>
                   ) : (
                     <>
@@ -363,11 +365,7 @@ export default function InboxPage() {
                         />
                       )}
                       {m.mediaUrl && m.messageType === 'VIDEO' && (
-                        <video
-                          src={m.mediaUrl}
-                          controls
-                          className="mb-2 max-h-60 rounded-lg"
-                        />
+                        <video src={m.mediaUrl} controls className="mb-2 max-h-60 rounded-lg" />
                       )}
                       {m.mediaUrl && m.messageType === 'DOCUMENT' && (
                         <a
@@ -406,6 +404,7 @@ export default function InboxPage() {
                   </div>
                 )
               })}
+              <div ref={bottomRef} />
             </div>
 
             {/* AI Reply Suggestion Banner */}
@@ -414,20 +413,11 @@ export default function InboxPage() {
                 <div className="flex items-center justify-between">
                   <span className="font-semibold text-indigo-800">
                     <Sparkles className="mr-1 inline h-3.5 w-3.5" />
-                    AI Suggested Reply (Intent: {suggestion.detectedIntent}, Score:{' '}
-                    {suggestion.intentScore})
+                    {suggestion.shouldStaySilent
+                      ? `AI recommends manual reply (${suggestion.silenceReason})`
+                      : `AI Draft (${suggestion.detectedIntent})`}
                   </span>
-                  <div className="flex gap-1.5">
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() => {
-                        setReplyText(suggestion.replyText)
-                        setSuggestion(null)
-                      }}
-                    >
-                      Edit in Composer
-                    </Button>
+                  {!suggestion.shouldStaySilent && (
                     <Button
                       size="sm"
                       onClick={() => {
@@ -435,15 +425,19 @@ export default function InboxPage() {
                         setSuggestion(null)
                       }}
                     >
-                      Use Reply
+                      Insert Draft
                     </Button>
-                  </div>
+                  )}
                 </div>
-                <p className="mt-1.5 whitespace-pre-wrap text-slate-700">{suggestion.replyText}</p>
+                {suggestion.replyText && (
+                  <p className="mt-1.5 whitespace-pre-wrap text-slate-700">
+                    {suggestion.replyText}
+                  </p>
+                )}
               </div>
             )}
 
-            {/* Reply Composer */}
+            {/* Reply Composer (automatically steps AI back when human sends) */}
             <form
               onSubmit={handleSendManualReply}
               className="border-t border-slate-200 bg-white p-3 space-y-2"
@@ -468,7 +462,7 @@ export default function InboxPage() {
                 <input
                   value={replyText}
                   onChange={(e) => setReplyText(e.target.value)}
-                  placeholder="Type a manual reply in English, Sinhala, or Singlish..."
+                  placeholder="Reply as human (AI automatically steps back when you reply)..."
                   className="flex-1 rounded-lg border border-slate-300 px-3.5 py-2 text-sm focus:border-indigo-500 focus:outline-none"
                 />
                 <Button type="submit" disabled={sending}>
@@ -480,7 +474,7 @@ export default function InboxPage() {
         )}
       </div>
 
-      {/* RIGHT PANE: Customer & Lead Inspector */}
+      {/* RIGHT PANE: Auto-Managed Customer & Lead Intelligence (Read-Only) */}
       {activeConv && (
         <div className="hidden w-80 shrink-0 flex-col overflow-y-auto border-l border-slate-200 bg-white p-4 space-y-5 xl:flex">
           <div>
@@ -492,70 +486,64 @@ export default function InboxPage() {
             </h3>
             <p className="text-xs text-slate-500">{activeConv.customer?.phone}</p>
             <p className="mt-1 text-xs text-slate-500">
-              Language: <strong className="uppercase">{activeConv.customer?.preferredLanguage}</strong>
+              Language:{' '}
+              <strong className="uppercase">{activeConv.customer?.preferredLanguage}</strong>
             </p>
           </div>
 
           {activeConv.lead && (
             <>
-              <div className="space-y-2 border-t border-slate-100 pt-4">
-                <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">
-                  Lead Status & Intent
-                </p>
-                <select
-                  value={activeConv.lead.status}
-                  onChange={(e) => handleLeadStatusChange(e.target.value as LeadStatus)}
-                  className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs font-medium"
-                >
-                  {ALL_LEAD_STATUSES.map((st) => (
-                    <option key={st} value={st}>
-                      {LEAD_STATUS_META[st].label}
-                    </option>
-                  ))}
-                </select>
+              <div className="space-y-2.5 border-t border-slate-100 pt-4">
+                <div className="flex items-center justify-between">
+                  <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">
+                    Auto Lead Status & Intent
+                  </p>
+                  <span className="text-[10px] font-medium text-indigo-600">AI Managed</span>
+                </div>
+                <div>
+                  <LeadStatusBadge status={activeConv.lead.status} />
+                </div>
                 <div>
                   <div className="flex justify-between text-xs">
-                    <span className="text-slate-500">Purchase Intent</span>
+                    <span className="text-slate-500">Buying Intent</span>
                     <span className="font-semibold text-indigo-700">
-                      {activeConv.lead.intentScore}/100
+                      {activeConv.lead.intentScore}%
                     </span>
                   </div>
                   <div className="mt-1 h-2 rounded-full bg-slate-100">
                     <div
-                      className="h-2 rounded-full bg-indigo-600"
+                      className="h-2 rounded-full bg-indigo-600 transition-all"
                       style={{ width: `${activeConv.lead.intentScore}%` }}
                     />
                   </div>
+                  {activeConv.lead.intentSummary && (
+                    <p className="mt-1 text-[11px] text-slate-500">
+                      Signal: <span className="font-medium">{activeConv.lead.intentSummary}</span>
+                    </p>
+                  )}
                 </div>
               </div>
 
-              {/* Ad Attribution */}
               {(activeConv.lead.adMapping || activeConv.lead.adId) && (
                 <div className="rounded-lg border border-indigo-100 bg-indigo-50/50 p-3 text-xs space-y-1">
                   <p className="font-semibold text-indigo-800 flex items-center gap-1">
-                    <Megaphone className="h-3.5 w-3.5" /> Ad Attribution
+                    <Megaphone className="h-3.5 w-3.5" /> Ad / Post Attribution
                   </p>
                   <p className="text-slate-700">
                     Source: <strong>{activeConv.lead.sourceType}</strong>
                   </p>
                   {activeConv.lead.adMapping && (
                     <p className="text-slate-700">
-                      Mapped Product:{' '}
+                      Product:{' '}
                       <strong>
                         {activeConv.lead.adMapping.primaryDesignName} (
                         {activeConv.lead.adMapping.primaryDesignCode})
                       </strong>
                     </p>
                   )}
-                  {activeConv.lead.adId && (
-                    <p className="font-mono text-[11px] text-slate-500">
-                      Ad ID: {activeConv.lead.adId}
-                    </p>
-                  )}
                 </div>
               )}
 
-              {/* Interested Products & Preferences */}
               <div className="space-y-2 border-t border-slate-100 pt-4 text-xs">
                 <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">
                   Preferences & Interested Items
@@ -583,7 +571,6 @@ export default function InboxPage() {
                   ))}
               </div>
 
-              {/* Orders */}
               <div className="space-y-2 border-t border-slate-100 pt-4 text-xs">
                 <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">
                   Orders ({activeConv.lead.orders?.length || 0})
@@ -599,16 +586,15 @@ export default function InboxPage() {
                 ))}
               </div>
 
-              {/* Internal Notes */}
               <div className="space-y-2 border-t border-slate-100 pt-4 text-xs">
                 <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">
-                  Internal Notes
+                  Team Notes
                 </p>
                 <div className="flex gap-1.5">
                   <input
                     value={noteInput}
                     onChange={(e) => setNoteInput(e.target.value)}
-                    placeholder="Add team note..."
+                    placeholder="Add internal note..."
                     className="flex-1 rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs"
                   />
                   <Button size="sm" onClick={handleAddNote}>
@@ -628,65 +614,6 @@ export default function InboxPage() {
               </div>
             </>
           )}
-        </div>
-      )}
-
-      {/* Simulate Inbound WhatsApp Modal */}
-      {showSimModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
-          <div className="w-full max-w-md rounded-xl bg-white p-6 shadow-xl">
-            <h3 className="text-base font-bold text-slate-900">
-              Simulate Incoming WhatsApp Message / Ad Click
-            </h3>
-            <p className="mt-1 text-xs text-slate-500">
-              Runs the real webhook pipeline, Ad-to-Product resolver, CRM lead creation, and AI
-              reply engine.
-            </p>
-            <form onSubmit={handleSimulateInbound} className="mt-4 space-y-3">
-              <div>
-                <label className="mb-1 block text-xs font-medium">Customer Phone</label>
-                <input
-                  value={simPhone}
-                  onChange={(e) => setSimPhone(e.target.value)}
-                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                />
-              </div>
-              <div>
-                <label className="mb-1 block text-xs font-medium">Customer Name</label>
-                <input
-                  value={simName}
-                  onChange={(e) => setSimName(e.target.value)}
-                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                />
-              </div>
-              <div>
-                <label className="mb-1 block text-xs font-medium">
-                  Meta Ad ID (optional — triggers Ad-to-Product Mapping)
-                </label>
-                <input
-                  value={simAdId}
-                  onChange={(e) => setSimAdId(e.target.value)}
-                  placeholder="Paste mapped Ad ID..."
-                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-mono"
-                />
-              </div>
-              <div>
-                <label className="mb-1 block text-xs font-medium">Customer Message</label>
-                <textarea
-                  rows={3}
-                  value={simMsg}
-                  onChange={(e) => setSimMsg(e.target.value)}
-                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                />
-              </div>
-              <div className="flex justify-end gap-2 pt-2">
-                <Button type="button" variant="outline" onClick={() => setShowSimModal(false)}>
-                  Cancel
-                </Button>
-                <Button type="submit">Send Simulated Webhook</Button>
-              </div>
-            </form>
-          </div>
         </div>
       )}
     </div>

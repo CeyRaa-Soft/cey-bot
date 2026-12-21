@@ -2,34 +2,22 @@
 
 import React, { useEffect, useState } from 'react'
 import Link from 'next/link'
-import {
-  Kanban,
-  MessageSquare,
-  Search,
-  Table as TableIcon,
-  Users
-} from 'lucide-react'
+import { Kanban, MessageSquare, Search, Table as TableIcon, Users } from 'lucide-react'
 import { apiFetch } from '@/lib/api'
-import {
-  ALL_LEAD_STATUSES,
-  formatRelativeTime,
-  LEAD_STATUS_META,
-  LeadStatus
-} from '@/lib/types'
+import { ALL_LEAD_STATUSES, formatRelativeTime, LEAD_STATUS_META } from '@/lib/types'
 import { Button, Card, EmptyState, LeadStatusBadge, PageHeader } from '@/components/ui/primitives'
 
 export default function LeadsPage() {
   const [view, setView] = useState<'table' | 'kanban'>('table')
   const [leads, setLeads] = useState<any[]>([])
-  const [users, setUsers] = useState<any[]>([])
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState('')
   const [productFilter, setProductFilter] = useState('')
   const [sortBy, setSortBy] = useState<'lastInteractionAt' | 'priority'>('lastInteractionAt')
   const [loading, setLoading] = useState(true)
 
-  const loadLeads = async () => {
-    setLoading(true)
+  const loadLeads = async (showLoader = false) => {
+    if (showLoader) setLoading(true)
     const params = new URLSearchParams()
     if (search) params.set('search', search)
     if (statusFilter) params.set('status', statusFilter)
@@ -37,34 +25,26 @@ export default function LeadsPage() {
     params.set('sortBy', sortBy)
 
     try {
-      const [l, u] = await Promise.all([
-        apiFetch<any[]>(`/api/bot/leads?${params.toString()}`),
-        apiFetch<any[]>('/api/bot/auth/users')
-      ])
-      setLeads(l)
-      setUsers(u)
+      const list = await apiFetch<any[]>(`/api/bot/leads?${params.toString()}`)
+      setLeads(list)
     } finally {
-      setLoading(false)
+      if (showLoader) setLoading(false)
     }
   }
 
   useEffect(() => {
-    loadLeads()
+    loadLeads(true)
+    const timer = setInterval(() => {
+      if (!document.hidden) loadLeads(false).catch(() => undefined)
+    }, 10000)
+    return () => clearInterval(timer)
   }, [search, statusFilter, productFilter, sortBy])
-
-  const updateLead = async (id: string, patch: Record<string, any>) => {
-    await apiFetch(`/api/leads/${id}`, {
-      method: 'PATCH',
-      body: JSON.stringify(patch)
-    })
-    await loadLeads()
-  }
 
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Lead Management & Pipeline"
-        subtitle="Track every WhatsApp inquiry from ad click to confirmed CeyRaa order"
+        title="Leads & Auto-Pipeline"
+        subtitle="Automatically classified by AI from WhatsApp chat behavior — zero manual status updates needed"
         actions={
           <div className="inline-flex rounded-lg border border-slate-200 bg-white p-0.5 text-xs">
             <button
@@ -104,7 +84,7 @@ export default function LeadsPage() {
             onChange={(e) => setStatusFilter(e.target.value)}
             className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
           >
-            <option value="">All Statuses</option>
+            <option value="">All Auto Statuses</option>
             {ALL_LEAD_STATUSES.map((s) => (
               <option key={s} value={s}>
                 {LEAD_STATUS_META[s].label}
@@ -123,7 +103,7 @@ export default function LeadsPage() {
             className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
           >
             <option value="lastInteractionAt">Sort: Latest Interaction</option>
-            <option value="priority">Sort: Intent Priority</option>
+            <option value="priority">Sort: Highest Buying Intent</option>
           </select>
         </div>
       </Card>
@@ -134,13 +114,8 @@ export default function LeadsPage() {
         <Card>
           <EmptyState
             icon={<Users className="h-6 w-6" />}
-            title="No leads found"
-            description="Leads are created automatically whenever a customer initiates a WhatsApp conversation or clicks a Facebook/Instagram ad."
-            action={
-              <Link href="/inbox">
-                <Button>Open Inbox to Simulate Lead</Button>
-              </Link>
-            }
+            title="No leads yet"
+            description="Leads are automatically created and scored whenever a customer messages your WhatsApp Business number."
           />
         </Card>
       ) : view === 'table' ? (
@@ -151,9 +126,8 @@ export default function LeadsPage() {
                 <th className="px-4 py-3">Customer</th>
                 <th className="px-4 py-3">Source / Ad</th>
                 <th className="px-4 py-3">Interested Product</th>
-                <th className="px-4 py-3">Intent</th>
-                <th className="px-4 py-3">Status</th>
-                <th className="px-4 py-3">Assigned</th>
+                <th className="px-4 py-3">Buying Intent</th>
+                <th className="px-4 py-3">Auto Status</th>
                 <th className="px-4 py-3">Last Active</th>
                 <th className="px-4 py-3 text-right">Chat</th>
               </tr>
@@ -198,35 +172,12 @@ export default function LeadsPage() {
                           {l.priority}
                         </span>
                       </div>
+                      {l.intentSummary && (
+                        <p className="text-[10px] text-slate-400">{l.intentSummary}</p>
+                      )}
                     </td>
                     <td className="px-4 py-3">
-                      <select
-                        value={l.status}
-                        onChange={(e) => updateLead(l.id, { status: e.target.value })}
-                        className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs font-medium"
-                      >
-                        {ALL_LEAD_STATUSES.map((s) => (
-                          <option key={s} value={s}>
-                            {LEAD_STATUS_META[s].label}
-                          </option>
-                        ))}
-                      </select>
-                    </td>
-                    <td className="px-4 py-3">
-                      <select
-                        value={l.assignedToId || ''}
-                        onChange={(e) =>
-                          updateLead(l.id, { assignedToId: e.target.value || null })
-                        }
-                        className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs"
-                      >
-                        <option value="">Unassigned</option>
-                        {users.map((u) => (
-                          <option key={u.id} value={u.id}>
-                            {u.name}
-                          </option>
-                        ))}
-                      </select>
+                      <LeadStatusBadge status={l.status} />
                     </td>
                     <td className="px-4 py-3 text-xs text-slate-500">
                       {formatRelativeTime(l.lastInteractionAt)}
@@ -245,7 +196,7 @@ export default function LeadsPage() {
           </table>
         </Card>
       ) : (
-        /* KANBAN PIPELINE VIEW */
+        /* AUTO-MANAGED READ-ONLY PIPELINE VIEW */
         <div className="flex gap-4 overflow-x-auto pb-4">
           {ALL_LEAD_STATUSES.map((status) => {
             const colLeads = leads.filter((l) => l.status === status)
@@ -278,21 +229,11 @@ export default function LeadsPage() {
                           {l.adMapping.primaryDesignName} ({l.adMapping.primaryDesignCode})
                         </p>
                       )}
-                      <div className="flex items-center justify-between pt-1 border-t border-slate-100">
-                        <select
-                          value={l.status}
-                          onChange={(e) => updateLead(l.id, { status: e.target.value })}
-                          className="rounded border border-slate-200 px-1.5 py-0.5 text-[11px]"
-                        >
-                          {ALL_LEAD_STATUSES.map((st) => (
-                            <option key={st} value={st}>
-                              Move → {LEAD_STATUS_META[st].label}
-                            </option>
-                          ))}
-                        </select>
-                        <span className="text-[10px] text-slate-400">
-                          {formatRelativeTime(l.lastInteractionAt)}
-                        </span>
+                      <div className="flex items-center justify-between pt-1 border-t border-slate-100 text-[11px] text-slate-400">
+                        <span>{l.intentSummary || l.sourceType}</span>
+                        <Link href="/inbox" className="font-semibold text-indigo-600 hover:underline">
+                          Open Chat →
+                        </Link>
                       </div>
                     </Card>
                   ))}

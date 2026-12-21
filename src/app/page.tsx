@@ -24,7 +24,6 @@ import {
   Link2,
   MessageSquare,
   ShoppingBag,
-  Sparkles,
   TrendingUp,
   UserCheck,
   Users,
@@ -58,16 +57,33 @@ export default function OverviewPage() {
   const [error, setError] = useState('')
 
   useEffect(() => {
-    setLoading(true)
-    setError('')
-    const to = new Date()
-    const from = new Date(to.getTime() - days * 24 * 60 * 60 * 1000)
-    apiFetch<OverviewResponse>(
-      `/api/analytics/overview?from=${encodeURIComponent(from.toISOString())}&to=${encodeURIComponent(to.toISOString())}`
-    )
-      .then(setData)
-      .catch((e) => setError(e.message))
-      .finally(() => setLoading(false))
+    let active = true
+    const load = (showLoader: boolean) => {
+      if (showLoader) setLoading(true)
+      setError('')
+      const to = new Date()
+      const from = new Date(to.getTime() - days * 24 * 60 * 60 * 1000)
+      apiFetch<OverviewResponse>(
+        `/api/bot/analytics/overview?from=${encodeURIComponent(from.toISOString())}&to=${encodeURIComponent(to.toISOString())}`
+      )
+        .then((res) => {
+          if (active) setData(res)
+        })
+        .catch((e) => {
+          if (active) setError(e.message)
+        })
+        .finally(() => {
+          if (active && showLoader) setLoading(false)
+        })
+    }
+    load(true)
+    const timer = setInterval(() => {
+      if (!document.hidden) load(false)
+    }, 10000)
+    return () => {
+      active = false
+      clearInterval(timer)
+    }
   }, [days])
 
   const kpis = data?.kpis
@@ -114,9 +130,9 @@ export default function OverviewPage() {
                 <Link2 className="h-3.5 w-3.5" /> Map Ad to Product
               </Button>
             </Link>
-            <Link href="/playground">
+            <Link href="/inbox">
               <Button size="sm">
-                <Sparkles className="h-3.5 w-3.5" /> Test AI Agent
+                <MessageSquare className="h-3.5 w-3.5" /> Open Inbox
               </Button>
             </Link>
           </div>

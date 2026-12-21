@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from 'react'
 import {
+  AlertTriangle,
   CheckCircle2,
   Link2,
   Plus,
@@ -15,6 +16,20 @@ import { apiFetch } from '@/lib/api'
 import { AdProductMapping, formatCurrency, NormalizedProduct } from '@/lib/types'
 import { Button, Card, EmptyState, PageHeader } from '@/components/ui/primitives'
 
+interface InspectedInput {
+  inputType: 'AD_ID' | 'POST_URL' | 'POST_DESCRIPTION'
+  platform: 'FACEBOOK' | 'INSTAGRAM' | 'META' | 'OTHER'
+  adId: string | null
+  referralSourceUrl: string | null
+  suggestedName: string
+  fetchedTitle: string | null
+  fetchedDescription: string | null
+  extractedKeywords: string[]
+  extractedPromoNotes: string | null
+  existingConflict: { id: string; name: string; primaryDesignCode: string } | null
+  suggestedProducts: NormalizedProduct[]
+}
+
 export default function AdMappingsPage() {
   const [mappings, setMappings] = useState<AdProductMapping[]>([])
   const [catalog, setCatalog] = useState<NormalizedProduct[]>([])
@@ -24,12 +39,16 @@ export default function AdMappingsPage() {
   const [productSearch, setProductSearch] = useState('')
   const [error, setError] = useState('')
 
-  // Form fields
+  // Step 1: Fetch & Identify pasted Ad ID / Post URL / Post Description
+  const [rawInput, setRawInput] = useState('')
+  const [fetching, setFetching] = useState(false)
+  const [inspected, setInspected] = useState<InspectedInput | null>(null)
+
+  // Step 2: Unlocked only after Fetch (or when editing an existing mapping)
   const [editingId, setEditingId] = useState<string | null>(null)
   const [name, setName] = useState('')
   const [platform, setPlatform] = useState<'FACEBOOK' | 'INSTAGRAM' | 'META' | 'OTHER'>('META')
   const [adId, setAdId] = useState('')
-  const [campaignId, setCampaignId] = useState('')
   const [campaignName, setCampaignName] = useState('')
   const [referralSourceUrl, setReferralSourceUrl] = useState('')
   const [headlineKeywords, setHeadlineKeywords] = useState('')
@@ -40,15 +59,10 @@ export default function AdMappingsPage() {
   const [promoNotes, setPromoNotes] = useState('')
   const [saving, setSaving] = useState(false)
 
-  // Live resolution tester
-  const [testAdId, setTestAdId] = useState('')
-  const [testHeadline, setTestHeadline] = useState('')
-  const [testResult, setTestResult] = useState<any>(null)
-
   const loadData = async () => {
     setLoading(true)
     try {
-      const data = await apiFetch<AdProductMapping[]>('/api/ad-mappings')
+      const data = await apiFetch<AdProductMapping[]>('/api/bot/ad-mappings')
       setMappings(data)
     } catch (e: any) {
       setError(e.message)
@@ -57,12 +71,10 @@ export default function AdMappingsPage() {
     }
   }
 
-  const loadCatalog = async (refresh = false) => {
+  const loadCatalog = async () => {
     setCatalogStatus('loading')
     try {
-      const products = await apiFetch<NormalizedProduct[]>(
-        `/api/products/designs${refresh ? '?refresh=true' : ''}`
-      )
+      const products = await apiFetch<NormalizedProduct[]>('/api/bot/products/designs')
       setCatalog(products)
       setCatalogStatus('live')
     } catch {
@@ -77,10 +89,11 @@ export default function AdMappingsPage() {
 
   const resetForm = () => {
     setEditingId(null)
+    setRawInput('')
+    setInspected(null)
     setName('')
     setPlatform('META')
     setAdId('')
-    setCampaignId('')
     setCampaignName('')
     setReferralSourceUrl('')
     setHeadlineKeywords('')
@@ -89,21 +102,68 @@ export default function AdMappingsPage() {
     setPrimaryDesignName('')
     setCustomGreeting('')
     setPromoNotes('')
+    setProductSearch('')
+    setError('')
+  }
+
+  const handleFetchAndIdentify = async () => {
+    if (!rawInput.trim()) return
+    setFetching(true)
+    setError('')
+    try {
+      const res = await apiFetch<InspectedInput>('/api/bot/ad-mappings/inspect-input', {
+        method: 'POST',
+        body: JSON.stringify({ input: rawInput.trim() })
+      })
+      setInspected(res)
+      setName(res.suggestedName || '')
+      setPlatform(res.platform || 'META')
+      setAdId(res.adId || '')
+      setReferralSourceUrl(res.referralSourceUrl || '')
+      setHeadlineKeywords((res.extractedKeywords || []).join(', '))
+      setPromoNotes(res.extractedPromoNotes || '')
+
+      // Auto-select top suggested CeyRaa dress if there's a strong code/name match
+      if (res.suggestedProducts?.length === 1) {
+        const p = res.suggestedProducts[0]
+        setPrimaryDesignId(p.id)
+        setPrimaryDesignCode(p.code)
+        setPrimaryDesignName(p.name)
+      }
+    } catch (e: any) {
+      setError(e.message)
+    } finally {
+      setFetching(false)
+    }
   }
 
   const selectCeyRaaProduct = (p: NormalizedProduct) => {
     setPrimaryDesignId(p.id)
     setPrimaryDesignCode(p.code)
     setPrimaryDesignName(p.name)
-    if (!name) setName(`${p.name} (${p.code}) Ad`)
+    if (!name || name.startsWith('Meta Ad') || name.endsWith('Mapping')) {
+      setName(`${p.name} (${p.code})`)
+    }
   }
 
   const handleEdit = (m: AdProductMapping) => {
     setEditingId(m.id)
+    setInspected({
+      inputType: m.adId ? 'AD_ID' : m.referralSourceUrl ? 'POST_URL' : 'POST_DESCRIPTION',
+      platform: m.platform,
+      adId: m.adId || null,
+      referralSourceUrl: m.referralSourceUrl || null,
+      suggestedName: m.name,
+      fetchedTitle: m.name,
+      fetchedDescription: null,
+      extractedKeywords: m.headlineKeywords || [],
+      extractedPromoNotes: m.promoNotes || null,
+      existingConflict: null,
+      suggestedProducts: []
+    })
     setName(m.name)
     setPlatform(m.platform)
     setAdId(m.adId || '')
-    setCampaignId(m.campaignId || '')
     setCampaignName(m.campaignName || '')
     setReferralSourceUrl(m.referralSourceUrl || '')
     setHeadlineKeywords((m.headlineKeywords || []).join(', '))
@@ -117,14 +177,17 @@ export default function AdMappingsPage() {
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault()
+    if (!primaryDesignId) {
+      setError('Please select a CeyRaa product from the catalog before saving.')
+      return
+    }
     setSaving(true)
     setError('')
     try {
       const payload = {
-        name,
+        name: name.trim(),
         platform,
         adId: adId.trim() || null,
-        campaignId: campaignId.trim() || null,
         campaignName: campaignName.trim() || null,
         referralSourceUrl: referralSourceUrl.trim() || null,
         headlineKeywords: headlineKeywords
@@ -140,12 +203,12 @@ export default function AdMappingsPage() {
       }
 
       if (editingId) {
-        await apiFetch(`/api/ad-mappings/${editingId}`, {
+        await apiFetch(`/api/bot/ad-mappings/${editingId}`, {
           method: 'PUT',
           body: JSON.stringify(payload)
         })
       } else {
-        await apiFetch('/api/ad-mappings', {
+        await apiFetch('/api/bot/ad-mappings', {
           method: 'POST',
           body: JSON.stringify(payload)
         })
@@ -163,40 +226,32 @@ export default function AdMappingsPage() {
 
   const handleDelete = async (id: string) => {
     if (!confirm('Remove this Ad-to-Product mapping?')) return
-    await apiFetch(`/api/ad-mappings/${id}`, { method: 'DELETE' })
+    await apiFetch(`/api/bot/ad-mappings/${id}`, { method: 'DELETE' })
     await loadData()
   }
 
-  const handleTestResolve = async () => {
-    const res = await apiFetch('/api/ad-mappings/test-resolve', {
-      method: 'POST',
-      body: JSON.stringify({
-        adId: testAdId.trim() || undefined,
-        referralHeadline: testHeadline.trim() || undefined
-      })
+  const suggestedIds = new Set((inspected?.suggestedProducts || []).map((p) => p.id))
+  const filteredCatalog = catalog
+    .filter((p) => {
+      if (!productSearch.trim()) return true
+      const q = productSearch.toLowerCase()
+      return (
+        p.name.toLowerCase().includes(q) ||
+        p.code.toLowerCase().includes(q) ||
+        p.categoryName.toLowerCase().includes(q)
+      )
     })
-    setTestResult(res)
-  }
-
-  const filteredCatalog = catalog.filter((p) => {
-    if (!productSearch.trim()) return true
-    const q = productSearch.toLowerCase()
-    return (
-      p.name.toLowerCase().includes(q) ||
-      p.code.toLowerCase().includes(q) ||
-      p.categoryName.toLowerCase().includes(q)
-    )
-  })
+    .sort((a, b) => Number(suggestedIds.has(b.id)) - Number(suggestedIds.has(a.id)))
 
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Ad-to-Product Mapping"
-        subtitle="Connect each Facebook / Instagram Click-to-WhatsApp Ad directly to its CeyRaa product so the AI instantly knows prices, stock, photos, and size charts"
+        title="Ad & Post-to-Product Mapping"
+        subtitle="Paste a Meta Ad ID, Facebook/Instagram Post link, or post caption — Cey-Bot fetches & identifies it, then links it to your live CeyRaa dress (works for active and ended ads)"
         actions={
           <>
-            <Button variant="outline" size="sm" onClick={() => loadCatalog(true)}>
-              <RefreshCw className="h-3.5 w-3.5" /> Sync CeyRaa Catalog
+            <Button variant="outline" size="sm" onClick={loadCatalog}>
+              <RefreshCw className="h-3.5 w-3.5" /> Refresh Catalog
             </Button>
             <Button
               size="sm"
@@ -205,7 +260,7 @@ export default function AdMappingsPage() {
                 setShowForm((v) => !v)
               }}
             >
-              <Plus className="h-4 w-4" /> New Ad Mapping
+              <Plus className="h-4 w-4" /> Map New Ad / Post
             </Button>
           </>
         }
@@ -217,151 +272,112 @@ export default function AdMappingsPage() {
         </div>
       )}
 
-      {/* Create / Edit Modal Card */}
+      {/* 2-STEP FETCH-FIRST MAPPING FORM */}
       {showForm && (
-        <Card className="p-6">
-          <h2 className="mb-4 text-base font-semibold text-slate-900">
-            {editingId ? 'Edit Ad-to-Product Mapping' : 'Map a Meta Ad to a CeyRaa Product'}
-          </h2>
-          <form onSubmit={handleSave} className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-            {/* Left: Ad Identification */}
-            <div className="space-y-3.5">
-              <p className="text-xs font-semibold uppercase tracking-wide text-indigo-600">
-                1. Meta Ad & Referral Details
+        <Card className="p-6 space-y-6">
+          <div className="flex items-center justify-between">
+            <h2 className="text-base font-bold text-slate-900">
+              {editingId ? 'Edit Ad / Post Mapping' : 'Map a Meta Ad or Post to a CeyRaa Product'}
+            </h2>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => {
+                setShowForm(false)
+                resetForm()
+              }}
+            >
+              Close
+            </Button>
+          </div>
+
+          {/* STEP 1: PASTE & FETCH (Required before filling details) */}
+          {!editingId && (
+            <div className="rounded-xl border border-indigo-200 bg-indigo-50/40 p-4 space-y-3">
+              <p className="text-xs font-bold uppercase tracking-wide text-indigo-700">
+                Step 1 · Paste Ad ID, FB/IG Post Link, or Post Description & Click Fetch
               </p>
-              <div>
-                <label className="mb-1 block text-xs font-medium text-slate-700">
-                  Mapping Label *
-                </label>
-                <input
-                  required
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  placeholder="e.g. Floral Maxi Dress - Avurudu FB Reel Ad"
-                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="mb-1 block text-xs font-medium text-slate-700">Platform</label>
-                  <select
-                    value={platform}
-                    onChange={(e) => setPlatform(e.target.value as any)}
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                  >
-                    <option value="META">Facebook & Instagram</option>
-                    <option value="FACEBOOK">Facebook</option>
-                    <option value="INSTAGRAM">Instagram</option>
-                    <option value="OTHER">Other</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="mb-1 block text-xs font-medium text-slate-700">
-                    Meta Ad ID (source_id)
-                  </label>
-                  <input
-                    value={adId}
-                    onChange={(e) => setAdId(e.target.value)}
-                    placeholder="e.g. 1202145678901234"
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-mono"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="mb-1 block text-xs font-medium text-slate-700">
-                    Campaign Name
-                  </label>
-                  <input
-                    value={campaignName}
-                    onChange={(e) => setCampaignName(e.target.value)}
-                    placeholder="e.g. Avurudu Collection 2026"
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                  />
-                </div>
-                <div>
-                  <label className="mb-1 block text-xs font-medium text-slate-700">
-                    Campaign ID (optional)
-                  </label>
-                  <input
-                    value={campaignId}
-                    onChange={(e) => setCampaignId(e.target.value)}
-                    placeholder="Optional Meta Campaign ID"
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-mono"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="mb-1 block text-xs font-medium text-slate-700">
-                  Fallback Headline Keywords (comma-separated)
-                </label>
-                <input
-                  value={headlineKeywords}
-                  onChange={(e) => setHeadlineKeywords(e.target.value)}
-                  placeholder="e.g. floral dress, avurudu maxi, DRS004"
-                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                />
-              </div>
-
-              <div>
-                <label className="mb-1 block text-xs font-medium text-slate-700">
-                  Custom AI Opening Pitch (optional)
-                </label>
-                <textarea
-                  rows={2}
-                  value={customGreeting}
-                  onChange={(e) => setCustomGreeting(e.target.value)}
-                  placeholder="Optional custom greeting for customers clicking this ad..."
-                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                />
-              </div>
-
-              <div>
-                <label className="mb-1 block text-xs font-medium text-slate-700">
-                  Ad Promo / Campaign Notes (optional)
-                </label>
-                <input
-                  value={promoNotes}
-                  onChange={(e) => setPromoNotes(e.target.value)}
-                  placeholder="e.g. Free delivery when ordering 2+ pieces this week!"
-                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                />
+              <textarea
+                rows={3}
+                value={rawInput}
+                onChange={(e) => setRawInput(e.target.value)}
+                placeholder="Paste any of these:&#10;• Meta Ad ID (e.g. 1202145678901234)&#10;• Facebook / Instagram Post URL (from Business Suite → Share → Copy link)&#10;• Post caption / description text"
+                className="w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm focus:border-indigo-500 focus:outline-none"
+              />
+              <div className="flex items-center justify-between">
+                <span className="text-xs text-slate-500">
+                  Cey-Bot automatically identifies the ID/URL/keywords and suggests matching CeyRaa
+                  dresses.
+                </span>
+                <Button
+                  type="button"
+                  onClick={handleFetchAndIdentify}
+                  disabled={fetching || rawInput.trim().length < 3}
+                >
+                  <Sparkles className="h-4 w-4" />
+                  {fetching ? 'Fetching & Identifying...' : 'Fetch & Identify'}
+                </Button>
               </div>
             </div>
+          )}
 
-            {/* Right: Live CeyRaa Product Picker */}
-            <div className="space-y-3.5">
-              <div className="flex items-center justify-between">
-                <p className="text-xs font-semibold uppercase tracking-wide text-indigo-600">
-                  2. Select Live CeyRaa Product
+          {/* STEP 2: UNLOCKED ONLY AFTER FETCH */}
+          {inspected && (
+            <form onSubmit={handleSave} className="space-y-5">
+              {/* Identified Summary Banner */}
+              <div className="rounded-lg border border-emerald-200 bg-emerald-50/70 p-3.5 text-xs space-y-1">
+                <p className="font-bold text-emerald-800 flex items-center gap-1.5">
+                  <CheckCircle2 className="h-4 w-4" />
+                  Identified as:{' '}
+                  <span className="rounded bg-white px-2 py-0.5 font-mono text-emerald-700">
+                    {inspected.inputType}
+                  </span>
+                  {inspected.platform && (
+                    <span className="rounded bg-white px-2 py-0.5 text-indigo-700">
+                      {inspected.platform}
+                    </span>
+                  )}
                 </p>
-                <span className="text-[11px] text-slate-500">
-                  {catalogStatus === 'live'
-                    ? `${catalog.length} live designs loaded`
-                    : catalogStatus === 'loading'
-                      ? 'Loading from CeyRaa...'
-                      : 'CeyRaa backend offline — enter ID/Code manually'}
-                </span>
+                {inspected.fetchedTitle && (
+                  <p className="text-slate-700">
+                    Detected Title: <strong>{inspected.fetchedTitle}</strong>
+                  </p>
+                )}
+                {inspected.existingConflict && (
+                  <p className="mt-1 flex items-center gap-1 font-semibold text-amber-800">
+                    <AlertTriangle className="h-3.5 w-3.5" />
+                    Warning: Already mapped in &ldquo;{inspected.existingConflict.name}&rdquo; (
+                    {inspected.existingConflict.primaryDesignCode}).
+                  </p>
+                )}
               </div>
 
-              {catalogStatus === 'live' && (
-                <>
+              <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+                {/* Left: Select CeyRaa Dress */}
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between">
+                    <p className="text-xs font-bold uppercase tracking-wide text-indigo-700">
+                      Step 2 · Select CeyRaa Dress *
+                    </p>
+                    <span className="text-[11px] text-slate-500">
+                      {catalogStatus === 'live' ? `${catalog.length} live designs` : 'Loading...'}
+                    </span>
+                  </div>
+
                   <div className="relative">
                     <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
                     <input
                       value={productSearch}
                       onChange={(e) => setProductSearch(e.target.value)}
-                      placeholder="Search CeyRaa designs by name, code (e.g. SHRT001), or category..."
+                      placeholder="Search CeyRaa designs by name, code, category..."
                       className="w-full rounded-lg border border-slate-300 py-2 pl-9 pr-3 text-sm"
                     />
                   </div>
 
-                  <div className="max-h-56 space-y-2 overflow-y-auto rounded-lg border border-slate-200 bg-slate-50 p-2">
+                  <div className="max-h-72 space-y-2 overflow-y-auto rounded-lg border border-slate-200 bg-slate-50 p-2">
                     {filteredCatalog.map((p) => {
                       const selected = primaryDesignId === p.id
+                      const isSuggested = suggestedIds.has(p.id)
                       return (
                         <button
                           type="button"
@@ -369,8 +385,10 @@ export default function AdMappingsPage() {
                           onClick={() => selectCeyRaaProduct(p)}
                           className={`flex w-full items-center gap-3 rounded-lg border p-2 text-left transition-colors ${
                             selected
-                              ? 'border-indigo-500 bg-indigo-50'
-                              : 'border-transparent bg-white hover:border-slate-300'
+                              ? 'border-indigo-600 bg-indigo-50 ring-1 ring-indigo-500'
+                              : isSuggested
+                                ? 'border-emerald-300 bg-emerald-50/40 hover:border-indigo-400'
+                                : 'border-transparent bg-white hover:border-slate-300'
                           }`}
                         >
                           {p.images[0]?.url ? (
@@ -385,10 +403,19 @@ export default function AdMappingsPage() {
                             </div>
                           )}
                           <div className="min-w-0 flex-1">
-                            <p className="truncate text-sm font-semibold text-slate-900">
-                              {p.name}{' '}
-                              <span className="font-mono text-xs text-indigo-600">({p.code})</span>
-                            </p>
+                            <div className="flex items-center gap-1.5">
+                              <p className="truncate text-sm font-semibold text-slate-900">
+                                {p.name}{' '}
+                                <span className="font-mono text-xs text-indigo-600">
+                                  ({p.code})
+                                </span>
+                              </p>
+                              {isSuggested && (
+                                <span className="shrink-0 rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700">
+                                  Matched
+                                </span>
+                              )}
+                            </div>
                             <p className="text-xs text-slate-500">
                               {p.categoryName} · {formatCurrency(p.minPrice)} · {p.totalStock} in
                               stock
@@ -398,123 +425,109 @@ export default function AdMappingsPage() {
                         </button>
                       )
                     })}
-                    {filteredCatalog.length === 0 && (
-                      <p className="py-6 text-center text-xs text-slate-500">
-                        No matching designs found in CeyRaa catalog.
-                      </p>
-                    )}
                   </div>
-                </>
-              )}
+                </div>
 
-              <div className="grid grid-cols-3 gap-2">
-                <div>
-                  <label className="mb-1 block text-[11px] font-medium text-slate-600">
-                    Design ID *
-                  </label>
-                  <input
-                    required
-                    value={primaryDesignId}
-                    onChange={(e) => setPrimaryDesignId(e.target.value)}
-                    placeholder="des_..."
-                    className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs font-mono"
-                  />
-                </div>
-                <div>
-                  <label className="mb-1 block text-[11px] font-medium text-slate-600">
-                    Design Code *
-                  </label>
-                  <input
-                    required
-                    value={primaryDesignCode}
-                    onChange={(e) => setPrimaryDesignCode(e.target.value)}
-                    placeholder="SHRT001"
-                    className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs font-mono"
-                  />
-                </div>
-                <div>
-                  <label className="mb-1 block text-[11px] font-medium text-slate-600">
-                    Design Name *
-                  </label>
-                  <input
-                    required
-                    value={primaryDesignName}
-                    onChange={(e) => setPrimaryDesignName(e.target.value)}
-                    placeholder="Floral Crop Top"
-                    className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs"
-                  />
+                {/* Right: Auto-filled Details (Editable) */}
+                <div className="space-y-3">
+                  <p className="text-xs font-bold uppercase tracking-wide text-indigo-700">
+                    Step 3 · Confirm Mapping Details
+                  </p>
+                  <div>
+                    <label className="mb-1 block text-xs font-medium text-slate-700">
+                      Mapping Name *
+                    </label>
+                    <input
+                      required
+                      value={name}
+                      onChange={(e) => setName(e.target.value)}
+                      className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                    />
+                  </div>
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className="mb-1 block text-xs font-medium text-slate-700">
+                        Meta Ad ID (if any)
+                      </label>
+                      <input
+                        value={adId}
+                        onChange={(e) => setAdId(e.target.value)}
+                        className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-mono"
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-xs font-medium text-slate-700">
+                        Campaign Name (optional)
+                      </label>
+                      <input
+                        value={campaignName}
+                        onChange={(e) => setCampaignName(e.target.value)}
+                        className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                      />
+                    </div>
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs font-medium text-slate-700">
+                      FB / IG Post URL (matches active & ended ad posts)
+                    </label>
+                    <input
+                      value={referralSourceUrl}
+                      onChange={(e) => setReferralSourceUrl(e.target.value)}
+                      className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs font-mono"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs font-medium text-slate-700">
+                      Matching Keywords / Post Text (comma-separated)
+                    </label>
+                    <input
+                      value={headlineKeywords}
+                      onChange={(e) => setHeadlineKeywords(e.target.value)}
+                      className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs font-medium text-slate-700">
+                      Promo Notes (optional)
+                    </label>
+                    <input
+                      value={promoNotes}
+                      onChange={(e) => setPromoNotes(e.target.value)}
+                      placeholder="e.g. Free delivery when ordering 2+ pieces"
+                      className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                    />
+                  </div>
+
+                  {primaryDesignId && (
+                    <div className="rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs text-indigo-800">
+                      Selected CeyRaa Dress:{' '}
+                      <strong>
+                        {primaryDesignName} ({primaryDesignCode})
+                      </strong>
+                    </div>
+                  )}
+
+                  <div className="flex justify-end gap-2 pt-2">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={() => {
+                        setShowForm(false)
+                        resetForm()
+                      }}
+                    >
+                      Cancel
+                    </Button>
+                    <Button type="submit" disabled={saving || !primaryDesignId}>
+                      {saving ? 'Saving...' : editingId ? 'Update Mapping' : 'Save Mapping'}
+                    </Button>
+                  </div>
                 </div>
               </div>
-
-              <div className="flex justify-end gap-2 pt-3">
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => {
-                    setShowForm(false)
-                    resetForm()
-                  }}
-                >
-                  Cancel
-                </Button>
-                <Button type="submit" disabled={saving}>
-                  {saving ? 'Saving...' : editingId ? 'Update Mapping' : 'Save Ad Mapping'}
-                </Button>
-              </div>
-            </div>
-          </form>
+            </form>
+          )}
         </Card>
       )}
-
-      {/* Live Resolution Tester */}
-      <Card className="p-4">
-        <div className="flex flex-col gap-3 md:flex-row md:items-end">
-          <div className="flex-1">
-            <label className="mb-1 block text-xs font-medium text-slate-600">
-              Test Ad Referral Resolution (Paste a Meta Ad ID or Ad Headline)
-            </label>
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-              <input
-                value={testAdId}
-                onChange={(e) => setTestAdId(e.target.value)}
-                placeholder="Meta Ad ID (source_id)..."
-                className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-mono"
-              />
-              <input
-                value={testHeadline}
-                onChange={(e) => setTestHeadline(e.target.value)}
-                placeholder="Or Ad Headline text..."
-                className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
-              />
-            </div>
-          </div>
-          <Button variant="secondary" onClick={handleTestResolve}>
-            <Sparkles className="h-4 w-4" /> Test Match
-          </Button>
-        </div>
-
-        {testResult && (
-          <div className="mt-3 rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs">
-            {testResult.matched ? (
-              <p className="text-emerald-700 font-medium">
-                Matched mapping &ldquo;{testResult.result.mapping.name}&rdquo; via{' '}
-                <span className="font-mono">{testResult.result.matchedBy}</span> → CeyRaa Design{' '}
-                <strong>
-                  {testResult.result.mapping.primaryDesignName} (
-                  {testResult.result.mapping.primaryDesignCode})
-                </strong>
-                {testResult.result.primaryProduct
-                  ? ` · Live Stock: ${testResult.result.primaryProduct.totalStock} · Price: ${formatCurrency(testResult.result.primaryProduct.minPrice)}`
-                  : ''}
-              </p>
-            ) : (
-              <p className="text-amber-700">
-                No active Ad-to-Product mapping matched that Ad ID or headline.
-              </p>
-            )}
-          </div>
-        )}
-      </Card>
 
       {/* Mapped Ads Grid */}
       {loading ? (
@@ -523,11 +536,11 @@ export default function AdMappingsPage() {
         <Card>
           <EmptyState
             icon={<Link2 className="h-6 w-6" />}
-            title="No Ad-to-Product mappings yet"
-            description="When you launch a Click-to-WhatsApp ad on Facebook or Instagram, map its Ad ID here to your CeyRaa design so the AI replies with the exact product photos, prices, sizes, and live stock."
+            title="No Ad or Post mappings yet"
+            description="Click 'Map New Ad / Post', paste your Meta Ad ID, FB/IG Post link, or post caption, click Fetch & Identify, and pick the matching CeyRaa dress."
             action={
               <Button onClick={() => setShowForm(true)}>
-                <Plus className="h-4 w-4" /> Create Your First Mapping
+                <Plus className="h-4 w-4" /> Map Your First Ad / Post
               </Button>
             }
           />
@@ -566,10 +579,9 @@ export default function AdMappingsPage() {
                       <dd className="font-mono">{m.adId}</dd>
                     </div>
                   )}
-                  {m.campaignName && (
-                    <div className="flex justify-between">
-                      <dt className="text-slate-400">Campaign:</dt>
-                      <dd className="font-medium">{m.campaignName}</dd>
+                  {m.referralSourceUrl && (
+                    <div className="truncate text-[11px] text-slate-500">
+                      Post URL: <span className="font-mono">{m.referralSourceUrl}</span>
                     </div>
                   )}
                   {m.headlineKeywords.length > 0 && (

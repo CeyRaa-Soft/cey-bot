@@ -15,7 +15,6 @@ import {
   MessageSquare,
   Settings,
   ShoppingBag,
-  Sparkles,
   Users,
   X
 } from 'lucide-react'
@@ -30,7 +29,6 @@ const NAV_ITEMS = [
   { href: '/followups', label: 'Follow-ups', icon: Clock },
   { href: '/orders', label: 'Orders', icon: ShoppingBag },
   { href: '/analytics', label: 'Analytics', icon: BarChart3 },
-  { href: '/playground', label: 'AI Playground', icon: Sparkles },
   { href: '/settings', label: 'Settings', icon: Settings }
 ]
 
