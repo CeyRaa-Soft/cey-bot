@@ -54,7 +54,7 @@ export default function AnalyticsPage() {
         title="Sales Analytics & Insights"
         subtitle="Measure ad ROI, product demand, requested sizes/colours, follow-up effectiveness, and AI vs human conversions"
         actions={
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <div className="inline-flex rounded-lg border border-slate-200 bg-white p-0.5 text-xs">
               {[7, 30, 90].map((d) => (
                 <button
@@ -69,44 +69,44 @@ export default function AnalyticsPage() {
               ))}
             </div>
             <Button variant="outline" size="sm" onClick={exportCsv}>
-              <Download className="h-3.5 w-3.5" /> Export Leads CSV
+              <Download className="h-3.5 w-3.5" /> Export CSV
             </Button>
           </div>
         }
       />
 
       {/* Top Efficiency Metrics */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Card className="p-4">
-          <p className="text-xs text-slate-500">Avg First Response Time</p>
-          <p className="mt-1 text-2xl font-bold text-indigo-700">
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+        <Card className="p-3.5 sm:p-4">
+          <p className="text-[11px] sm:text-xs text-slate-500">Avg First Response</p>
+          <p className="mt-1 text-lg sm:text-2xl font-bold text-indigo-700">
             {loading ? '—' : `${data?.avgFirstResponseTimeSec ?? 0}s`}
           </p>
         </Card>
-        <Card className="p-4">
-          <p className="text-xs text-slate-500">Avg Time to Conversion</p>
-          <p className="mt-1 text-2xl font-bold text-slate-900">
+        <Card className="p-3.5 sm:p-4">
+          <p className="text-[11px] sm:text-xs text-slate-500">Avg Time to Convert</p>
+          <p className="mt-1 text-lg sm:text-2xl font-bold text-slate-900">
             {loading ? '—' : `${data?.avgTimeToConversionHours ?? 0}h`}
           </p>
         </Card>
-        <Card className="p-4">
-          <p className="text-xs text-slate-500">AI vs Human Confirmed Orders</p>
-          <p className="mt-1 text-2xl font-bold text-emerald-700">
+        <Card className="p-3.5 sm:p-4">
+          <p className="text-[11px] sm:text-xs text-slate-500">AI vs Human Orders</p>
+          <p className="mt-1 text-lg sm:text-2xl font-bold text-emerald-700">
             {loading
               ? '—'
-              : `${data?.aiVsHuman?.aiOrdersConfirmed ?? 0} AI / ${data?.aiVsHuman?.humanOrdersConfirmed ?? 0} Human`}
+              : `${data?.aiVsHuman?.aiOrdersConfirmed ?? 0} AI / ${data?.aiVsHuman?.humanOrdersConfirmed ?? 0} H`}
           </p>
         </Card>
-        <Card className="p-4">
-          <p className="text-xs text-slate-500">Follow-up Conversion Rate</p>
-          <p className="mt-1 text-2xl font-bold text-violet-700">
+        <Card className="p-3.5 sm:p-4">
+          <p className="text-[11px] sm:text-xs text-slate-500">Follow-up Conversion</p>
+          <p className="mt-1 text-lg sm:text-2xl font-bold text-violet-700">
             {loading ? '—' : `${data?.followUpEffectiveness?.conversionRate ?? 0}%`}
           </p>
         </Card>
       </div>
 
       {/* Campaign & Ad Performance Table */}
-      <Card className="p-5">
+      <Card className="min-w-0 p-4 sm:p-5">
         <h2 className="text-sm font-bold text-slate-900">Advertisement & Campaign Performance</h2>
         <p className="mb-4 text-xs text-slate-500">
           Lead generation, qualification, orders, and revenue by ad source/campaign
@@ -149,8 +149,8 @@ export default function AnalyticsPage() {
       </Card>
 
       {/* Product Performance & Demand Charts */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        <Card className="p-5">
+      <div className="grid grid-cols-1 gap-4 sm:gap-6 lg:grid-cols-2">
+        <Card className="min-w-0 p-4 sm:p-5">
           <h2 className="text-sm font-bold text-slate-900">Most Requested Sizes</h2>
           <p className="mb-3 text-xs text-slate-500">Customer demand signals across inquiries</p>
           <div className="h-60">
@@ -166,7 +166,7 @@ export default function AnalyticsPage() {
           </div>
         </Card>
 
-        <Card className="p-5">
+        <Card className="min-w-0 p-4 sm:p-5">
           <h2 className="text-sm font-bold text-slate-900">Most Requested Colours</h2>
           <p className="mb-3 text-xs text-slate-500">Top colour preferences extracted by AI</p>
           <div className="h-60">
@@ -184,7 +184,7 @@ export default function AnalyticsPage() {
       </div>
 
       {/* Product Inquiries Table */}
-      <Card className="p-5">
+      <Card className="min-w-0 p-4 sm:p-5">
         <h2 className="text-sm font-bold text-slate-900">Product-wise Inquiries & Conversion</h2>
         <div className="mt-3 overflow-x-auto">
           <table className="w-full text-left text-xs">

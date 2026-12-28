@@ -155,21 +155,21 @@ export default function SettingsPage() {
         </div>
       )}
 
-      <div className="flex flex-wrap gap-2 border-b border-slate-200 pb-2">
+      <div className="flex gap-2 overflow-x-auto border-b border-slate-200 pb-2">
         {(
           [
-            ['ai', 'AI Agent & Persona'],
-            ['policies', 'CeyRaa Inventory & Policies'],
+            ['ai', 'AI Agent'],
+            ['policies', 'Inventory & Policies'],
             ['kb', 'Knowledge Base'],
-            ['templates', 'WhatsApp & Templates'],
-            ['team', 'Team & Roles'],
+            ['templates', 'WhatsApp'],
+            ['team', 'Team'],
             ['audit', 'Audit Logs']
           ] as const
         ).map(([k, label]) => (
           <button
             key={k}
             onClick={() => setTab(k)}
-            className={`rounded-lg px-3.5 py-2 text-xs font-semibold ${
+            className={`shrink-0 whitespace-nowrap rounded-lg px-3.5 py-2 text-xs font-semibold ${
               tab === k ? 'bg-indigo-600 text-white' : 'text-slate-600 hover:bg-slate-200/60'
             }`}
           >
@@ -180,7 +180,7 @@ export default function SettingsPage() {
 
       {/* TAB 1: AI AGENT SETTINGS */}
       {tab === 'ai' && aiCfg && (
-        <Card className="p-6">
+        <Card className="p-4 sm:p-6">
           <form onSubmit={saveAiSettings} className="space-y-4">
             <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
               <div>
@@ -291,7 +291,7 @@ export default function SettingsPage() {
               />
             </div>
 
-            <div className="flex items-center gap-6 pt-2 text-sm">
+            <div className="flex flex-col gap-3 pt-2 text-sm sm:flex-row sm:items-center sm:gap-6">
               <label className="flex items-center gap-2">
                 <input
                   type="checkbox"
@@ -321,17 +321,17 @@ export default function SettingsPage() {
 
       {/* TAB 2: CEYRAA SHARED DB & STORE POLICIES */}
       {tab === 'policies' && aiCfg && (
-        <Card className="p-6 space-y-5">
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-indigo-100 bg-indigo-50/50 p-4">
-            <div className="flex items-center gap-3">
-              <Database className="h-5 w-5 text-indigo-600" />
-              <div>
+        <Card className="p-4 sm:p-6 space-y-5">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-indigo-100 bg-indigo-50/50 p-3.5 sm:p-4">
+            <div className="flex min-w-0 items-start gap-3">
+              <Database className="mt-0.5 h-5 w-5 shrink-0 text-indigo-600" />
+              <div className="min-w-0">
                 <h2 className="text-sm font-bold text-slate-900">
                   Direct Shared CeyRaa MongoDB Connection
                 </h2>
-                <p className="text-xs text-slate-600">
-                  API Base: <code className="font-mono">{getApiBaseUrl()}</code> · Reads live
-                  designs, variants, stock, and writes orders directly into CeyRaa&apos;s{' '}
+                <p className="break-words text-xs text-slate-600">
+                  API Base: <code className="break-all font-mono">{getApiBaseUrl()}</code> · Reads
+                  live designs, variants, stock, and writes orders directly into CeyRaa&apos;s{' '}
                   <code>customer_orders</code> collection.
                 </p>
               </div>
@@ -476,17 +476,17 @@ export default function SettingsPage() {
       {/* TAB 4: WHATSAPP & TEMPLATES */}
       {tab === 'templates' && (
         <div className="space-y-4">
-          <Card className="p-5 text-xs space-y-2">
+          <Card className="p-4 sm:p-5 text-xs space-y-2">
             <h3 className="text-sm font-bold text-slate-900">
               Meta WhatsApp Webhook (Hosted on CeyRaa-backend)
             </h3>
-            <p>
+            <p className="break-all">
               Webhook Callback URL:{' '}
               <code className="rounded bg-slate-100 px-2 py-0.5 font-mono">
                 {getApiBaseUrl()}/api/bot/whatsapp/webhook
               </code>
             </p>
-            <p>
+            <p className="break-all">
               Follow-up Cron URL:{' '}
               <code className="rounded bg-slate-100 px-2 py-0.5 font-mono">
                 {getApiBaseUrl()}/api/bot/followups/process-due

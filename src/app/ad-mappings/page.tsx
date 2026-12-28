@@ -286,9 +286,9 @@ export default function AdMappingsPage() {
 
       {/* 2-STEP FETCH-FIRST MAPPING FORM */}
       {showForm && (
-        <Card className="p-6 space-y-6">
-          <div className="flex items-center justify-between">
-            <h2 className="text-base font-bold text-slate-900">
+        <Card className="p-4 sm:p-6 space-y-5">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-sm sm:text-base font-bold text-slate-900">
               {editingId ? 'Edit Ad / Post Mapping' : 'Map a Meta Ad or Post to a CeyRaa Product'}
             </h2>
             <Button
@@ -316,7 +316,7 @@ export default function AdMappingsPage() {
                 placeholder="Paste any of these:&#10;• Meta Ad ID (e.g. 1202145678901234)&#10;• Facebook / Instagram Post URL (from Business Suite → Share → Copy link)&#10;• Post caption / description text"
                 className="w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm focus:border-indigo-500 focus:outline-none"
               />
-              <div className="flex items-center justify-between">
+              <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
                 <span className="text-xs text-slate-500">
                   Cey-Bot automatically identifies the ID/URL/keywords and suggests matching CeyRaa
                   dresses.
@@ -325,6 +325,7 @@ export default function AdMappingsPage() {
                   type="button"
                   onClick={handleFetchAndIdentify}
                   disabled={fetching || rawInput.trim().length < 3}
+                  className="w-full sm:w-auto shrink-0"
                 >
                   <Sparkles className="h-4 w-4" />
                   {fetching ? 'Fetching & Identifying...' : 'Fetch & Identify'}
@@ -456,7 +457,7 @@ export default function AdMappingsPage() {
                       className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
                     />
                   </div>
-                  <div className="grid grid-cols-2 gap-3">
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <div>
                       <label className="mb-1 block text-xs font-medium text-slate-700">
                         Meta Ad ID (if any)
@@ -645,13 +646,13 @@ export default function AdMappingsPage() {
 
                 <dl className="mt-3 space-y-1 text-xs text-slate-600">
                   {m.adId && (
-                    <div className="flex justify-between">
-                      <dt className="text-slate-400">Meta Ad ID:</dt>
-                      <dd className="font-mono">{m.adId}</dd>
+                    <div className="flex justify-between gap-2">
+                      <dt className="shrink-0 text-slate-400">Meta Ad ID:</dt>
+                      <dd className="break-all text-right font-mono">{m.adId}</dd>
                     </div>
                   )}
                   {m.referralSourceUrl && (
-                    <div className="truncate text-[11px] text-slate-500">
+                    <div className="break-all text-[11px] text-slate-500">
                       Post URL: <span className="font-mono">{m.referralSourceUrl}</span>
                     </div>
                   )}

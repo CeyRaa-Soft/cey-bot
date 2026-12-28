@@ -109,30 +109,30 @@ export default function OverviewPage() {
         title="Sales & CRM Overview"
         subtitle="Real-time performance of your CeyRaa WhatsApp AI Sales Agent, ads, and order pipeline"
         actions={
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <div className="inline-flex rounded-lg border border-slate-200 bg-white p-0.5 text-xs">
               {[7, 30, 90].map((d) => (
                 <button
                   key={d}
                   onClick={() => setDays(d)}
-                  className={`rounded-md px-3 py-1.5 font-medium transition-colors ${
+                  className={`rounded-md px-2.5 sm:px-3 py-1.5 font-medium transition-colors ${
                     days === d
                       ? 'bg-indigo-600 text-white'
                       : 'text-slate-600 hover:bg-slate-100'
                   }`}
                 >
-                  Last {d}d
+                  {d}d
                 </button>
               ))}
             </div>
             <Link href="/ad-mappings">
               <Button variant="outline" size="sm">
-                <Link2 className="h-3.5 w-3.5" /> Map Ad to Product
+                <Link2 className="h-3.5 w-3.5" /> Map Ad
               </Button>
             </Link>
             <Link href="/inbox">
               <Button size="sm">
-                <MessageSquare className="h-3.5 w-3.5" /> Open Inbox
+                <MessageSquare className="h-3.5 w-3.5" /> Inbox
               </Button>
             </Link>
           </div>
@@ -146,20 +146,22 @@ export default function OverviewPage() {
       )}
 
       {/* KPI Grid */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
         {statCards.map((card) => {
           const Icon = card.icon
           return (
-            <Card key={card.label} className="p-5">
-              <div className="flex items-start justify-between">
-                <div>
-                  <p className="text-xs font-medium text-slate-500">{card.label}</p>
-                  <p className="mt-2 text-2xl font-bold text-slate-900">
+            <Card key={card.label} className="min-w-0 p-3.5 sm:p-5">
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="truncate text-[11px] sm:text-xs font-medium text-slate-500">
+                    {card.label}
+                  </p>
+                  <p className="mt-1.5 sm:mt-2 truncate text-lg sm:text-2xl font-bold text-slate-900">
                     {loading ? '—' : card.value}
                   </p>
                 </div>
-                <div className={`rounded-xl p-2.5 ${card.accent}`}>
-                  <Icon className="h-5 w-5" />
+                <div className={`shrink-0 rounded-xl p-2 sm:p-2.5 ${card.accent}`}>
+                  <Icon className="h-4 w-4 sm:h-5 sm:w-5" />
                 </div>
               </div>
             </Card>
@@ -168,8 +170,8 @@ export default function OverviewPage() {
       </div>
 
       {/* Charts Row */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-        <Card className="p-5 lg:col-span-2">
+      <div className="grid grid-cols-1 gap-4 sm:gap-6 lg:grid-cols-3">
+        <Card className="min-w-0 p-4 sm:p-5 lg:col-span-2">
           <div className="mb-4 flex items-center justify-between">
             <div>
               <h2 className="text-sm font-semibold text-slate-900">Leads & Confirmed Orders Trend</h2>
@@ -204,7 +206,7 @@ export default function OverviewPage() {
           </div>
         </Card>
 
-        <Card className="p-5">
+        <Card className="min-w-0 p-4 sm:p-5">
           <h2 className="text-sm font-semibold text-slate-900">AI vs Human Handling</h2>
           <p className="text-xs text-slate-500">Active conversation ownership split</p>
           <div className="mt-4 h-56 w-full">
@@ -244,8 +246,8 @@ export default function OverviewPage() {
       </div>
 
       {/* Funnel & Quick Actions */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-        <Card className="p-5 lg:col-span-2">
+      <div className="grid grid-cols-1 gap-4 sm:gap-6 lg:grid-cols-3">
+        <Card className="min-w-0 p-4 sm:p-5 lg:col-span-2">
           <h2 className="text-sm font-semibold text-slate-900">Lead Pipeline Breakdown</h2>
           <p className="mb-4 text-xs text-slate-500">Distribution across all 9 CRM stages</p>
           <div className="h-64 w-full">

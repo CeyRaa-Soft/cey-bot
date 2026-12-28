@@ -3,11 +3,13 @@
 import React, { useEffect, useRef, useState } from 'react'
 import {
   AlertCircle,
+  ArrowLeft,
   Bot,
   Check,
   CheckCheck,
   Clock,
   Image as ImageIcon,
+  Info,
   Megaphone,
   MessageSquare,
   PauseCircle,
@@ -16,7 +18,8 @@ import {
   Send,
   ShoppingBag,
   Sparkles,
-  User
+  User,
+  X
 } from 'lucide-react'
 import { apiFetch, buildAdminHubSsoUrl } from '@/lib/api'
 import { formatCurrency, formatRelativeTime } from '@/lib/types'
@@ -25,6 +28,8 @@ import { Button, EmptyState, LeadStatusBadge } from '@/components/ui/primitives'
 export default function InboxPage() {
   const [conversations, setConversations] = useState<any[]>([])
   const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [mobilePane, setMobilePane] = useState<'list' | 'chat'>('list')
+  const [showInfoDrawer, setShowInfoDrawer] = useState(false)
   const [activeConv, setActiveConv] = useState<any | null>(null)
   const [search, setSearch] = useState('')
   const [filterMode, setFilterMode] = useState<'ALL' | 'ORDERS' | 'NEEDS_HUMAN' | 'UNREAD'>('ALL')
@@ -187,13 +192,217 @@ export default function InboxPage() {
     await loadConversationDetail(activeConv.id)
   }
 
+  const selectConversation = (id: string) => {
+    setSelectedId(id)
+    setMobilePane('chat')
+    setShowInfoDrawer(false)
+  }
+
   const windowOpen =
     activeConv?.windowExpiresAt && new Date(activeConv.windowExpiresAt).getTime() > Date.now()
 
+  const renderCustomerIntelligence = () => (
+    <>
+      <div>
+        <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">
+          Customer Profile
+        </p>
+        <h3 className="mt-1 text-sm font-bold text-slate-900">
+          {activeConv.customer?.name || activeConv.customer?.phone}
+        </h3>
+        <p className="text-xs text-slate-500">{activeConv.customer?.phone}</p>
+        <p className="mt-1 text-xs text-slate-500">
+          Language:{' '}
+          <strong className="uppercase">{activeConv.customer?.preferredLanguage}</strong>
+        </p>
+        <button
+          type="button"
+          onClick={handleToggleIgnoreContact}
+          className={`mt-2.5 w-full rounded-lg border px-2.5 py-2 text-xs font-semibold transition-colors ${
+            activeConv.customer?.isSupplierOrInternal
+              ? 'border-slate-400 bg-slate-800 text-white hover:bg-slate-700'
+              : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
+          }`}
+        >
+          {activeConv.customer?.isSupplierOrInternal
+            ? 'Supplier / Team (AI Ignored) ✓'
+            : 'Mark as Supplier / Team (Ignore AI)'}
+        </button>
+      </div>
+
+      {activeConv.lead && (
+        <>
+          <div className="space-y-2.5 border-t border-slate-100 pt-4">
+            <div className="flex items-center justify-between">
+              <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">
+                Auto Lead Status & Intent
+              </p>
+              <span className="text-[10px] font-medium text-indigo-600">AI Managed</span>
+            </div>
+            <div>
+              <LeadStatusBadge status={activeConv.lead.status} />
+            </div>
+            <div>
+              <div className="flex justify-between text-xs">
+                <span className="text-slate-500">Buying Intent</span>
+                <span className="font-semibold text-indigo-700">
+                  {activeConv.lead.intentScore}%
+                </span>
+              </div>
+              <div className="mt-1 h-2 rounded-full bg-slate-100">
+                <div
+                  className="h-2 rounded-full bg-indigo-600 transition-all"
+                  style={{ width: `${activeConv.lead.intentScore}%` }}
+                />
+              </div>
+              {activeConv.lead.intentSummary && (
+                <p className="mt-1 text-[11px] text-slate-500">
+                  Signal: <span className="font-medium">{activeConv.lead.intentSummary}</span>
+                </p>
+              )}
+            </div>
+          </div>
+
+          {(activeConv.lead.adMapping || activeConv.lead.adId) && (
+            <div className="rounded-lg border border-indigo-100 bg-indigo-50/50 p-3 text-xs space-y-1">
+              <p className="font-semibold text-indigo-800 flex items-center gap-1">
+                <Megaphone className="h-3.5 w-3.5" /> Ad / Post Attribution
+              </p>
+              <p className="text-slate-700">
+                Source: <strong>{activeConv.lead.sourceType}</strong>
+              </p>
+              {activeConv.lead.adMapping && (
+                <p className="text-slate-700">
+                  Product:{' '}
+                  <strong>
+                    {activeConv.lead.adMapping.primaryDesignName} (
+                    {activeConv.lead.adMapping.primaryDesignCode})
+                  </strong>
+                </p>
+              )}
+            </div>
+          )}
+
+          <div className="space-y-2 border-t border-slate-100 pt-4 text-xs">
+            <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">
+              Preferences & Interested Items
+            </p>
+            <div className="flex flex-wrap gap-1">
+              {(activeConv.lead.requestedSizes || []).map((s: string) => (
+                <span key={s} className="rounded bg-slate-100 px-2 py-0.5 font-medium">
+                  Size: {s}
+                </span>
+              ))}
+              {(activeConv.lead.requestedColors || []).map((c: string) => (
+                <span key={c} className="rounded bg-slate-100 px-2 py-0.5 font-medium">
+                  Color: {c}
+                </span>
+              ))}
+            </div>
+            {Array.isArray(activeConv.lead.interestedProducts) &&
+              activeConv.lead.interestedProducts.map((p: any, i: number) => (
+                <div
+                  key={i}
+                  className="rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1.5 font-medium"
+                >
+                  {p.name || p.code} {p.code ? `(${p.code})` : ''}
+                </div>
+              ))}
+          </div>
+
+          <div className="space-y-2 border-t border-slate-100 pt-4 text-xs">
+            <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">
+              Orders ({activeConv.lead.orders?.length || 0})
+            </p>
+            {orderNotice && (
+              <div className="rounded-lg bg-indigo-50 p-2 text-[11px] font-medium text-indigo-800">
+                {orderNotice}
+              </div>
+            )}
+            {(activeConv.lead.orders || []).map((o: any) => (
+              <div
+                key={o.id}
+                className={`rounded-lg border p-2.5 space-y-1.5 ${
+                  o.status === 'PENDING_CONFIRMATION'
+                    ? 'border-rose-300 bg-rose-50/70'
+                    : 'border-slate-200'
+                }`}
+              >
+                <div className="flex justify-between font-semibold">
+                  <span>{o.externalOrderId || o.orderNumber}</span>
+                  <span>{formatCurrency(o.totalAmount)}</span>
+                </div>
+                <p className="text-[11px] text-slate-700">
+                  {o.customerName} · {o.phone1}
+                </p>
+                <p className="text-[11px] text-slate-500">{o.deliveryAddress}</p>
+                <p className="text-[11px] font-semibold text-slate-600">
+                  Status: {o.status} · Delivery:{' '}
+                  {Number(o.deliveryCost) === 0 ? 'FREE' : formatCurrency(o.deliveryCost)}
+                </p>
+                {!o.syncedToBackend && o.status !== 'CANCELLED' ? (
+                  <Button
+                    size="sm"
+                    variant="danger"
+                    className="w-full mt-1"
+                    disabled={confirmingOrderId === o.id}
+                    onClick={() => handleConfirmPendingOrder(o.id)}
+                  >
+                    {confirmingOrderId === o.id ? 'Confirming...' : 'Confirm & Send to CeyRaa'}
+                  </Button>
+                ) : o.syncedToBackend ? (
+                  <a
+                    href={buildAdminHubSsoUrl('/customer-orders')}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="mt-1 block w-full rounded-lg border border-emerald-200 bg-emerald-50 py-1.5 text-center text-[11px] font-semibold text-emerald-700 hover:bg-emerald-100"
+                  >
+                    View in Admin Hub ↗
+                  </a>
+                ) : null}
+              </div>
+            ))}
+          </div>
+
+          <div className="space-y-2 border-t border-slate-100 pt-4 text-xs">
+            <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">
+              Team Notes
+            </p>
+            <div className="flex gap-1.5">
+              <input
+                value={noteInput}
+                onChange={(e) => setNoteInput(e.target.value)}
+                placeholder="Add internal note..."
+                className="flex-1 rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs"
+              />
+              <Button size="sm" onClick={handleAddNote}>
+                Add
+              </Button>
+            </div>
+            <div className="space-y-1.5">
+              {(activeConv.lead.notes || []).map((n: any) => (
+                <div key={n.id} className="rounded-lg bg-amber-50/70 p-2 text-[11px]">
+                  <p className="text-slate-800">{n.content}</p>
+                  <p className="mt-0.5 text-[10px] text-slate-400">
+                    {n.author?.name || 'Team'} · {formatRelativeTime(n.createdAt)}
+                  </p>
+                </div>
+              ))}
+            </div>
+          </div>
+        </>
+      )}
+    </>
+  )
+
   return (
-    <div className="flex h-[calc(100vh-3.5rem)] lg:h-screen bg-white">
+    <div className="relative flex h-full w-full overflow-hidden bg-white">
       {/* LEFT PANE: Conversations List */}
-      <div className="flex w-80 shrink-0 flex-col border-r border-slate-200">
+      <div
+        className={`${
+          mobilePane === 'list' ? 'flex w-full' : 'hidden'
+        } md:flex md:w-80 shrink-0 flex-col border-r border-slate-200 bg-white`}
+      >
         <div className="border-b border-slate-200 p-3.5 space-y-2.5">
           <div className="flex items-center justify-between">
             <h1 className="text-base font-bold text-slate-900">WhatsApp Inbox</h1>
@@ -208,7 +417,7 @@ export default function InboxPage() {
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search name, phone..."
-              className="w-full rounded-lg border border-slate-200 bg-slate-50 py-1.5 pl-8 pr-3 text-xs focus:border-indigo-500 focus:bg-white focus:outline-none"
+              className="w-full rounded-lg border border-slate-200 bg-slate-50 py-2 pl-8 pr-3 text-sm md:py-1.5 md:text-xs focus:border-indigo-500 focus:bg-white focus:outline-none"
             />
           </div>
           <div className="grid grid-cols-4 gap-1 rounded-lg bg-slate-100 p-0.5 text-[11px]">
@@ -223,7 +432,7 @@ export default function InboxPage() {
               <button
                 key={tab}
                 onClick={() => setFilterMode(tab)}
-                className={`rounded-md py-1 font-medium ${
+                className={`rounded-md py-1.5 md:py-1 font-medium ${
                   filterMode === tab
                     ? tab === 'ORDERS'
                       ? 'bg-rose-600 text-white shadow-sm'
@@ -239,7 +448,7 @@ export default function InboxPage() {
           </div>
         </div>
 
-        <div className="flex-1 overflow-y-auto divide-y divide-slate-100">
+        <div className="flex-1 overflow-y-auto divide-y divide-slate-100 pb-6">
           {conversations.length === 0 ? (
             <EmptyState
               icon={<MessageSquare className="h-5 w-5" />}
@@ -254,7 +463,7 @@ export default function InboxPage() {
               return (
                 <button
                   key={c.id}
-                  onClick={() => setSelectedId(c.id)}
+                  onClick={() => selectConversation(c.id)}
                   className={`flex w-full items-start gap-3 p-3.5 text-left transition-colors ${
                     isOrderAction
                       ? selected
@@ -332,39 +541,119 @@ export default function InboxPage() {
       </div>
 
       {/* MIDDLE PANE: Chat Stream */}
-      <div className="flex min-w-0 flex-1 flex-col bg-slate-50">
+      <div
+        className={`${
+          mobilePane === 'chat' ? 'flex w-full' : 'hidden'
+        } md:flex min-w-0 flex-1 flex-col bg-slate-50 overflow-hidden`}
+      >
         {!activeConv ? (
-          <div className="flex flex-1 items-center justify-center">
+          <div className="flex flex-1 items-center justify-center p-4">
             <EmptyState
               icon={<MessageSquare className="h-6 w-6" />}
               title="Select a WhatsApp conversation"
-              description="Choose a customer thread from the left to read messages or reply directly."
+              description="Choose a customer thread from the list to read messages or reply directly."
             />
           </div>
         ) : (
           <>
             {/* Chat Header */}
-            <div className="flex items-center justify-between border-b border-slate-200 bg-white px-5 py-3">
-              <div>
-                <div className="flex items-center gap-2">
-                  <h2 className="text-sm font-bold text-slate-900">
-                    {activeConv.customer?.name || activeConv.customer?.phone}
-                  </h2>
-                  <span className="text-xs text-slate-400">{activeConv.customer?.phone}</span>
-                </div>
-                <div className="mt-0.5 flex flex-wrap items-center gap-2 text-[11px]">
-                  <span
-                    className={
-                      windowOpen ? 'text-emerald-600 font-medium' : 'text-amber-600 font-medium'
-                    }
+            <div className="shrink-0 border-b border-slate-200 bg-white px-2.5 py-2.5 sm:px-5 sm:py-3">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex min-w-0 items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setMobilePane('list')}
+                    aria-label="Back to inbox"
+                    className="shrink-0 rounded-lg p-1.5 text-slate-600 hover:bg-slate-100 md:hidden"
                   >
-                    <Clock className="mr-1 inline h-3 w-3" />
-                    {windowOpen ? 'Inside 24h Meta window' : 'Outside 24h window (Templates only)'}
-                  </span>
-                  {activeConv.hasOrderAction && (
-                    <span className="rounded bg-rose-600 px-2 py-0.5 font-bold text-white">
-                      🔴 Converted Order Pending Your Review
+                    <ArrowLeft className="h-5 w-5" />
+                  </button>
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5">
+                      <h2 className="truncate text-sm font-bold text-slate-900">
+                        {activeConv.customer?.name || activeConv.customer?.phone}
+                      </h2>
+                      <span className="hidden sm:inline truncate text-xs text-slate-400">
+                        {activeConv.customer?.phone}
+                      </span>
+                    </div>
+                    <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px]">
+                      <span
+                        className={
+                          windowOpen ? 'text-emerald-600 font-medium' : 'text-amber-600 font-medium'
+                        }
+                      >
+                        <Clock className="mr-0.5 inline h-3 w-3" />
+                        {windowOpen ? '24h open' : 'Outside 24h'}
+                      </span>
+                      <span className="text-slate-400 sm:hidden">
+                        · {activeConv.customer?.phone}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex shrink-0 items-center gap-1 sm:gap-2">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={handleGenerateSuggestion}
+                    disabled={loadingSuggestion}
+                    title="Generate AI Draft"
+                    className="px-2 sm:px-2.5"
+                  >
+                    <Sparkles className="h-3.5 w-3.5 text-indigo-600" />
+                    <span className="hidden sm:inline">
+                      {loadingSuggestion ? 'Thinking...' : 'AI Draft'}
                     </span>
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant={activeConv.aiEnabled ? 'outline' : 'primary'}
+                    onClick={handleToggleAi}
+                    title={activeConv.aiEnabled ? 'Lock AI Off' : 'Resume AI'}
+                    className="px-2 sm:px-2.5"
+                  >
+                    {activeConv.aiEnabled ? (
+                      <>
+                        <PauseCircle className="h-3.5 w-3.5 text-amber-600" />
+                        <span className="hidden sm:inline">Lock AI Off</span>
+                      </>
+                    ) : (
+                      <>
+                        <PlayCircle className="h-3.5 w-3.5" />
+                        <span className="hidden sm:inline">Resume AI</span>
+                      </>
+                    )}
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant={activeConv.hasOrderAction ? 'danger' : 'outline'}
+                    onClick={() => setShowInfoDrawer(true)}
+                    title="Customer & Order Details"
+                    className="xl:hidden px-2 sm:px-2.5"
+                  >
+                    <Info className="h-3.5 w-3.5" />
+                    <span className="hidden sm:inline">
+                      {activeConv.hasOrderAction ? 'Order' : 'Info'}
+                    </span>
+                  </Button>
+                </div>
+              </div>
+
+              {/* Status alerts strip */}
+              {(activeConv.hasOrderAction ||
+                activeConv.needsHumanAttention ||
+                !activeConv.aiEnabled) && (
+                <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[11px]">
+                  {activeConv.hasOrderAction && (
+                    <button
+                      type="button"
+                      onClick={() => setShowInfoDrawer(true)}
+                      className="inline-flex items-center gap-1 rounded bg-rose-600 px-2 py-0.5 font-bold text-white"
+                    >
+                      🔴 Converted Order Pending · Tap to Confirm
+                    </button>
                   )}
                   {activeConv.needsHumanAttention && (
                     <span className="rounded bg-amber-500 px-2 py-0.5 font-bold text-white">
@@ -377,38 +666,11 @@ export default function InboxPage() {
                     </span>
                   )}
                 </div>
-              </div>
-
-              <div className="flex items-center gap-2">
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={handleGenerateSuggestion}
-                  disabled={loadingSuggestion}
-                >
-                  <Sparkles className="h-3.5 w-3.5 text-indigo-600" />
-                  {loadingSuggestion ? 'Thinking...' : 'AI Draft'}
-                </Button>
-                <Button
-                  size="sm"
-                  variant={activeConv.aiEnabled ? 'outline' : 'primary'}
-                  onClick={handleToggleAi}
-                >
-                  {activeConv.aiEnabled ? (
-                    <>
-                      <PauseCircle className="h-3.5 w-3.5 text-amber-600" /> Lock AI Off
-                    </>
-                  ) : (
-                    <>
-                      <PlayCircle className="h-3.5 w-3.5" /> Resume AI
-                    </>
-                  )}
-                </Button>
-              </div>
+              )}
             </div>
 
             {/* Messages */}
-            <div className="flex-1 space-y-3 overflow-y-auto p-5">
+            <div className="flex-1 space-y-3 overflow-y-auto px-3 py-3 sm:p-5">
               {(activeConv.messages || []).map((m: any) => {
                 const isOutbound = m.direction === 'OUTBOUND'
                 return (
@@ -417,7 +679,7 @@ export default function InboxPage() {
                     className={`flex ${isOutbound ? 'justify-end' : 'justify-start'}`}
                   >
                     <div
-                      className={`max-w-[75%] rounded-2xl px-4 py-2.5 shadow-sm ${
+                      className={`max-w-[86%] sm:max-w-[75%] rounded-2xl px-3.5 py-2 sm:px-4 sm:py-2.5 shadow-sm break-words ${
                         isOutbound
                           ? m.senderType === 'AI'
                             ? 'bg-indigo-600 text-white'
@@ -464,7 +726,7 @@ export default function InboxPage() {
                           <img
                             src={m.mediaUrl}
                             alt={m.mediaCaption || 'Shared image'}
-                            className="max-h-64 rounded-lg object-cover"
+                            className="max-h-64 w-full max-w-[240px] rounded-lg object-cover"
                             onError={(e) => {
                               ;(e.currentTarget as HTMLImageElement).style.display = 'none'
                             }}
@@ -472,7 +734,7 @@ export default function InboxPage() {
                         </a>
                       )}
                       {m.mediaUrl && m.messageType === 'VIDEO' && (
-                        <video src={m.mediaUrl} controls className="mb-2 max-h-60 rounded-lg" />
+                        <video src={m.mediaUrl} controls className="mb-2 max-h-60 w-full rounded-lg" />
                       )}
                       {m.mediaUrl && m.messageType === 'DOCUMENT' && (
                         <a
@@ -485,7 +747,9 @@ export default function InboxPage() {
                         </a>
                       )}
 
-                      <p className="whitespace-pre-wrap text-sm leading-relaxed">{m.content}</p>
+                      <p className="whitespace-pre-wrap break-words text-sm leading-relaxed">
+                        {m.content}
+                      </p>
 
                       <div
                         className={`mt-1 flex items-center justify-end gap-1 text-[10px] ${
@@ -516,8 +780,8 @@ export default function InboxPage() {
 
             {/* AI Reply Suggestion Banner */}
             {suggestion && (
-              <div className="mx-4 mb-2 rounded-xl border border-indigo-200 bg-indigo-50 p-3 text-xs">
-                <div className="flex items-center justify-between">
+              <div className="mx-3 mb-2 sm:mx-4 rounded-xl border border-indigo-200 bg-indigo-50 p-3 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="font-semibold text-indigo-800">
                     <Sparkles className="mr-1 inline h-3.5 w-3.5" />
                     {suggestion.shouldStaySilent
@@ -547,21 +811,21 @@ export default function InboxPage() {
             {/* Reply Composer (automatically steps AI back when human sends) */}
             <form
               onSubmit={handleSendManualReply}
-              className="border-t border-slate-200 bg-white p-3 space-y-2"
+              className="shrink-0 border-t border-slate-200 bg-white px-2.5 pt-2.5 pb-[max(0.65rem,env(safe-area-inset-bottom))] sm:p-3 space-y-2"
             >
               {showImageInput && (
                 <input
                   value={imageUrl}
                   onChange={(e) => setImageUrl(e.target.value)}
                   placeholder="Paste CeyRaa product image URL to send..."
-                  className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-xs"
+                  className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm sm:text-xs"
                 />
               )}
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-1.5 sm:gap-2">
                 <button
                   type="button"
                   onClick={() => setShowImageInput((v) => !v)}
-                  className="rounded-lg p-2 text-slate-500 hover:bg-slate-100"
+                  className="shrink-0 rounded-lg p-2 text-slate-500 hover:bg-slate-100"
                   title="Attach product image URL"
                 >
                   <ImageIcon className="h-4 w-4" />
@@ -569,11 +833,12 @@ export default function InboxPage() {
                 <input
                   value={replyText}
                   onChange={(e) => setReplyText(e.target.value)}
-                  placeholder="Reply as human (AI automatically steps back when you reply)..."
-                  className="flex-1 rounded-lg border border-slate-300 px-3.5 py-2 text-sm focus:border-indigo-500 focus:outline-none"
+                  placeholder="Reply as human..."
+                  className="min-w-0 flex-1 rounded-lg border border-slate-300 px-3 py-2 text-base sm:text-sm focus:border-indigo-500 focus:outline-none"
                 />
-                <Button type="submit" disabled={sending}>
-                  <Send className="h-4 w-4" /> Send
+                <Button type="submit" disabled={sending} className="shrink-0 px-3">
+                  <Send className="h-4 w-4" />
+                  <span className="hidden sm:inline">Send</span>
                 </Button>
               </div>
             </form>
@@ -581,200 +846,35 @@ export default function InboxPage() {
         )}
       </div>
 
-      {/* RIGHT PANE: Auto-Managed Customer & Lead Intelligence (Read-Only) */}
+      {/* RIGHT PANE (Desktop xl+): Auto-Managed Customer & Lead Intelligence */}
       {activeConv && (
         <div className="hidden w-80 shrink-0 flex-col overflow-y-auto border-l border-slate-200 bg-white p-4 space-y-5 xl:flex">
-          <div>
-            <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">
-              Customer Profile
-            </p>
-            <h3 className="mt-1 text-sm font-bold text-slate-900">
-              {activeConv.customer?.name || activeConv.customer?.phone}
-            </h3>
-            <p className="text-xs text-slate-500">{activeConv.customer?.phone}</p>
-            <p className="mt-1 text-xs text-slate-500">
-              Language:{' '}
-              <strong className="uppercase">{activeConv.customer?.preferredLanguage}</strong>
-            </p>
-            <button
-              type="button"
-              onClick={handleToggleIgnoreContact}
-              className={`mt-2.5 w-full rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold transition-colors ${
-                activeConv.customer?.isSupplierOrInternal
-                  ? 'border-slate-400 bg-slate-800 text-white hover:bg-slate-700'
-                  : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
-              }`}
-            >
-              {activeConv.customer?.isSupplierOrInternal
-                ? 'Supplier / Team (AI Ignored) ✓'
-                : 'Mark as Supplier / Team (Ignore AI)'}
-            </button>
+          {renderCustomerIntelligence()}
+        </div>
+      )}
+
+      {/* MOBILE / TABLET SLIDE-OVER DRAWER (< xl): Customer & Order Intelligence */}
+      {activeConv && showInfoDrawer && (
+        <div className="fixed inset-0 z-50 flex justify-end xl:hidden">
+          <div
+            className="absolute inset-0 bg-slate-900/40"
+            onClick={() => setShowInfoDrawer(false)}
+          />
+          <div className="relative z-10 flex h-full w-full max-w-sm flex-col bg-white shadow-xl">
+            <div className="safe-top flex h-14 shrink-0 items-center justify-between border-b border-slate-200 px-4">
+              <h3 className="text-sm font-bold text-slate-900">Customer & Orders</h3>
+              <button
+                type="button"
+                onClick={() => setShowInfoDrawer(false)}
+                className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            <div className="flex-1 overflow-y-auto p-4 space-y-5 safe-bottom">
+              {renderCustomerIntelligence()}
+            </div>
           </div>
-
-          {activeConv.lead && (
-            <>
-              <div className="space-y-2.5 border-t border-slate-100 pt-4">
-                <div className="flex items-center justify-between">
-                  <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">
-                    Auto Lead Status & Intent
-                  </p>
-                  <span className="text-[10px] font-medium text-indigo-600">AI Managed</span>
-                </div>
-                <div>
-                  <LeadStatusBadge status={activeConv.lead.status} />
-                </div>
-                <div>
-                  <div className="flex justify-between text-xs">
-                    <span className="text-slate-500">Buying Intent</span>
-                    <span className="font-semibold text-indigo-700">
-                      {activeConv.lead.intentScore}%
-                    </span>
-                  </div>
-                  <div className="mt-1 h-2 rounded-full bg-slate-100">
-                    <div
-                      className="h-2 rounded-full bg-indigo-600 transition-all"
-                      style={{ width: `${activeConv.lead.intentScore}%` }}
-                    />
-                  </div>
-                  {activeConv.lead.intentSummary && (
-                    <p className="mt-1 text-[11px] text-slate-500">
-                      Signal: <span className="font-medium">{activeConv.lead.intentSummary}</span>
-                    </p>
-                  )}
-                </div>
-              </div>
-
-              {(activeConv.lead.adMapping || activeConv.lead.adId) && (
-                <div className="rounded-lg border border-indigo-100 bg-indigo-50/50 p-3 text-xs space-y-1">
-                  <p className="font-semibold text-indigo-800 flex items-center gap-1">
-                    <Megaphone className="h-3.5 w-3.5" /> Ad / Post Attribution
-                  </p>
-                  <p className="text-slate-700">
-                    Source: <strong>{activeConv.lead.sourceType}</strong>
-                  </p>
-                  {activeConv.lead.adMapping && (
-                    <p className="text-slate-700">
-                      Product:{' '}
-                      <strong>
-                        {activeConv.lead.adMapping.primaryDesignName} (
-                        {activeConv.lead.adMapping.primaryDesignCode})
-                      </strong>
-                    </p>
-                  )}
-                </div>
-              )}
-
-              <div className="space-y-2 border-t border-slate-100 pt-4 text-xs">
-                <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">
-                  Preferences & Interested Items
-                </p>
-                <div className="flex flex-wrap gap-1">
-                  {(activeConv.lead.requestedSizes || []).map((s: string) => (
-                    <span key={s} className="rounded bg-slate-100 px-2 py-0.5 font-medium">
-                      Size: {s}
-                    </span>
-                  ))}
-                  {(activeConv.lead.requestedColors || []).map((c: string) => (
-                    <span key={c} className="rounded bg-slate-100 px-2 py-0.5 font-medium">
-                      Color: {c}
-                    </span>
-                  ))}
-                </div>
-                {Array.isArray(activeConv.lead.interestedProducts) &&
-                  activeConv.lead.interestedProducts.map((p: any, i: number) => (
-                    <div
-                      key={i}
-                      className="rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1.5 font-medium"
-                    >
-                      {p.name || p.code} {p.code ? `(${p.code})` : ''}
-                    </div>
-                  ))}
-              </div>
-
-              <div className="space-y-2 border-t border-slate-100 pt-4 text-xs">
-                <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">
-                  Orders ({activeConv.lead.orders?.length || 0})
-                </p>
-                {orderNotice && (
-                  <div className="rounded-lg bg-indigo-50 p-2 text-[11px] font-medium text-indigo-800">
-                    {orderNotice}
-                  </div>
-                )}
-                {(activeConv.lead.orders || []).map((o: any) => (
-                  <div
-                    key={o.id}
-                    className={`rounded-lg border p-2.5 space-y-1.5 ${
-                      o.status === 'PENDING_CONFIRMATION'
-                        ? 'border-rose-300 bg-rose-50/70'
-                        : 'border-slate-200'
-                    }`}
-                  >
-                    <div className="flex justify-between font-semibold">
-                      <span>{o.externalOrderId || o.orderNumber}</span>
-                      <span>{formatCurrency(o.totalAmount)}</span>
-                    </div>
-                    <p className="text-[11px] text-slate-700">
-                      {o.customerName} · {o.phone1}
-                    </p>
-                    <p className="text-[11px] text-slate-500">{o.deliveryAddress}</p>
-                    <p className="text-[11px] font-semibold text-slate-600">
-                      Status: {o.status} · Delivery:{' '}
-                      {Number(o.deliveryCost) === 0 ? 'FREE' : formatCurrency(o.deliveryCost)}
-                    </p>
-                    {!o.syncedToBackend && o.status !== 'CANCELLED' ? (
-                      <Button
-                        size="sm"
-                        variant="danger"
-                        className="w-full mt-1"
-                        disabled={confirmingOrderId === o.id}
-                        onClick={() => handleConfirmPendingOrder(o.id)}
-                      >
-                        {confirmingOrderId === o.id
-                          ? 'Confirming...'
-                          : 'Confirm & Send to CeyRaa'}
-                      </Button>
-                    ) : o.syncedToBackend ? (
-                      <a
-                        href={buildAdminHubSsoUrl('/customer-orders')}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="mt-1 block w-full rounded-lg border border-emerald-200 bg-emerald-50 py-1.5 text-center text-[11px] font-semibold text-emerald-700 hover:bg-emerald-100"
-                      >
-                        View in Admin Hub ↗
-                      </a>
-                    ) : null}
-                  </div>
-                ))}
-              </div>
-
-              <div className="space-y-2 border-t border-slate-100 pt-4 text-xs">
-                <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">
-                  Team Notes
-                </p>
-                <div className="flex gap-1.5">
-                  <input
-                    value={noteInput}
-                    onChange={(e) => setNoteInput(e.target.value)}
-                    placeholder="Add internal note..."
-                    className="flex-1 rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs"
-                  />
-                  <Button size="sm" onClick={handleAddNote}>
-                    Add
-                  </Button>
-                </div>
-                <div className="space-y-1.5">
-                  {(activeConv.lead.notes || []).map((n: any) => (
-                    <div key={n.id} className="rounded-lg bg-amber-50/70 p-2 text-[11px]">
-                      <p className="text-slate-800">{n.content}</p>
-                      <p className="mt-0.5 text-[10px] text-slate-400">
-                        {n.author?.name || 'Team'} · {formatRelativeTime(n.createdAt)}
-                      </p>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </>
-          )}
         </div>
       )}
     </div>

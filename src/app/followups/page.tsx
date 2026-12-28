@@ -143,19 +143,19 @@ export default function FollowUpsPage() {
       </div>
 
       {/* Tabs */}
-      <div className="flex gap-2 border-b border-slate-200 pb-2">
+      <div className="flex gap-2 overflow-x-auto border-b border-slate-200 pb-2">
         {(
           [
             ['upcoming', 'Upcoming'],
             ['overdue', 'Overdue'],
             ['history', 'History'],
-            ['rules', `Automation Rules (${rules.length})`]
+            ['rules', `Rules (${rules.length})`]
           ] as const
         ).map(([key, label]) => (
           <button
             key={key}
             onClick={() => setTab(key)}
-            className={`rounded-lg px-3.5 py-2 text-xs font-semibold transition-colors ${
+            className={`shrink-0 whitespace-nowrap rounded-lg px-3.5 py-2 text-xs font-semibold transition-colors ${
               tab === key
                 ? 'bg-indigo-600 text-white'
                 : 'text-slate-600 hover:bg-slate-200/60'
@@ -280,69 +280,122 @@ export default function FollowUpsPage() {
           />
         </Card>
       ) : (
-        <Card className="overflow-x-auto">
-          <table className="w-full text-left text-sm">
-            <thead className="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600">
-              <tr>
-                <th className="px-4 py-3">Customer</th>
-                <th className="px-4 py-3">Lead Status</th>
-                <th className="px-4 py-3">Rule / Trigger</th>
-                <th className="px-4 py-3">Scheduled For</th>
-                <th className="px-4 py-3">Status</th>
-                <th className="px-4 py-3 text-right">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {jobs.map((j) => (
-                <tr key={j.id} className="hover:bg-slate-50">
-                  <td className="px-4 py-3">
-                    <p className="font-semibold text-slate-900">
+        <>
+          {/* Mobile Follow-up Cards */}
+          <div className="space-y-3 md:hidden">
+            {jobs.map((j) => (
+              <Card key={j.id} className="p-4 space-y-2.5 text-xs">
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <p className="text-sm font-semibold text-slate-900">
                       {j.customer?.name || j.customer?.phone}
                     </p>
-                    <p className="text-xs text-slate-500">{j.customer?.phone}</p>
-                  </td>
-                  <td className="px-4 py-3">
-                    {j.lead?.status && <LeadStatusBadge status={j.lead.status} />}
-                  </td>
-                  <td className="px-4 py-3 text-xs">
-                    <p className="font-medium text-slate-800">
-                      {j.rule?.name || 'Manual Follow-up'}
-                    </p>
-                    {j.messageContent && (
-                      <p className="mt-0.5 max-w-xs truncate text-slate-500">{j.messageContent}</p>
+                    <p className="text-slate-500">{j.customer?.phone}</p>
+                  </div>
+                  {j.lead?.status && <LeadStatusBadge status={j.lead.status} />}
+                </div>
+                <p className="font-medium text-slate-800">{j.rule?.name || 'Manual Follow-up'}</p>
+                {j.messageContent && <p className="text-slate-600">{j.messageContent}</p>}
+                {j.error && <p className="text-rose-600">{j.error}</p>}
+                <div className="flex items-center justify-between text-[11px] text-slate-500">
+                  <span>{new Date(j.scheduledFor).toLocaleString()}</span>
+                  <span className="font-semibold text-slate-700">{j.status}</span>
+                </div>
+                {(j.status === 'SCHEDULED' || j.status === 'PAUSED') && (
+                  <div className="flex gap-2 border-t border-slate-100 pt-2">
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="flex-1"
+                      onClick={() => triggerNow(j.id)}
+                    >
+                      <Send className="h-3 w-3" /> Send Now
+                    </Button>
+                    {j.status === 'SCHEDULED' ? (
+                      <Button size="sm" variant="ghost" onClick={() => pauseJob(j.id)}>
+                        <Pause className="h-3.5 w-3.5" />
+                      </Button>
+                    ) : (
+                      <Button size="sm" variant="ghost" onClick={() => triggerNow(j.id)}>
+                        <Play className="h-3.5 w-3.5" />
+                      </Button>
                     )}
-                    {j.error && <p className="text-rose-600">{j.error}</p>}
-                  </td>
-                  <td className="px-4 py-3 text-xs text-slate-600">
-                    {new Date(j.scheduledFor).toLocaleString()}
-                  </td>
-                  <td className="px-4 py-3 text-xs font-semibold">{j.status}</td>
-                  <td className="px-4 py-3 text-right">
-                    {(j.status === 'SCHEDULED' || j.status === 'PAUSED') && (
-                      <div className="flex justify-end gap-1">
-                        <Button size="sm" variant="outline" onClick={() => triggerNow(j.id)}>
-                          <Send className="h-3 w-3" /> Send Now
-                        </Button>
-                        {j.status === 'SCHEDULED' ? (
-                          <Button size="sm" variant="ghost" onClick={() => pauseJob(j.id)}>
-                            <Pause className="h-3.5 w-3.5" />
-                          </Button>
-                        ) : (
-                          <Button size="sm" variant="ghost" onClick={() => triggerNow(j.id)}>
-                            <Play className="h-3.5 w-3.5" />
-                          </Button>
-                        )}
-                        <Button size="sm" variant="ghost" onClick={() => cancelJob(j.id)}>
-                          <X className="h-3.5 w-3.5 text-rose-600" />
-                        </Button>
-                      </div>
-                    )}
-                  </td>
+                    <Button size="sm" variant="ghost" onClick={() => cancelJob(j.id)}>
+                      <X className="h-3.5 w-3.5 text-rose-600" />
+                    </Button>
+                  </div>
+                )}
+              </Card>
+            ))}
+          </div>
+
+          {/* Desktop Table */}
+          <Card className="hidden overflow-x-auto md:block">
+            <table className="w-full text-left text-sm">
+              <thead className="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600">
+                <tr>
+                  <th className="px-4 py-3">Customer</th>
+                  <th className="px-4 py-3">Lead Status</th>
+                  <th className="px-4 py-3">Rule / Trigger</th>
+                  <th className="px-4 py-3">Scheduled For</th>
+                  <th className="px-4 py-3">Status</th>
+                  <th className="px-4 py-3 text-right">Actions</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </Card>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {jobs.map((j) => (
+                  <tr key={j.id} className="hover:bg-slate-50">
+                    <td className="px-4 py-3">
+                      <p className="font-semibold text-slate-900">
+                        {j.customer?.name || j.customer?.phone}
+                      </p>
+                      <p className="text-xs text-slate-500">{j.customer?.phone}</p>
+                    </td>
+                    <td className="px-4 py-3">
+                      {j.lead?.status && <LeadStatusBadge status={j.lead.status} />}
+                    </td>
+                    <td className="px-4 py-3 text-xs">
+                      <p className="font-medium text-slate-800">
+                        {j.rule?.name || 'Manual Follow-up'}
+                      </p>
+                      {j.messageContent && (
+                        <p className="mt-0.5 max-w-xs truncate text-slate-500">
+                          {j.messageContent}
+                        </p>
+                      )}
+                      {j.error && <p className="text-rose-600">{j.error}</p>}
+                    </td>
+                    <td className="px-4 py-3 text-xs text-slate-600">
+                      {new Date(j.scheduledFor).toLocaleString()}
+                    </td>
+                    <td className="px-4 py-3 text-xs font-semibold">{j.status}</td>
+                    <td className="px-4 py-3 text-right">
+                      {(j.status === 'SCHEDULED' || j.status === 'PAUSED') && (
+                        <div className="flex justify-end gap-1">
+                          <Button size="sm" variant="outline" onClick={() => triggerNow(j.id)}>
+                            <Send className="h-3 w-3" /> Send Now
+                          </Button>
+                          {j.status === 'SCHEDULED' ? (
+                            <Button size="sm" variant="ghost" onClick={() => pauseJob(j.id)}>
+                              <Pause className="h-3.5 w-3.5" />
+                            </Button>
+                          ) : (
+                            <Button size="sm" variant="ghost" onClick={() => triggerNow(j.id)}>
+                              <Play className="h-3.5 w-3.5" />
+                            </Button>
+                          )}
+                          <Button size="sm" variant="ghost" onClick={() => cancelJob(j.id)}>
+                            <X className="h-3.5 w-3.5 text-rose-600" />
+                          </Button>
+                        </div>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </Card>
+        </>
       )}
     </div>
   )

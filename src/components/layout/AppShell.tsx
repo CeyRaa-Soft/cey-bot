@@ -97,7 +97,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   if (loading || !user) {
     return (
-      <div className="flex h-screen items-center justify-center bg-slate-50">
+      <div className="flex h-[100dvh] items-center justify-center bg-slate-50">
         <div className="flex items-center gap-3 text-slate-600">
           <Bot className="h-6 w-6 animate-pulse text-indigo-600" />
           <span className="text-sm font-medium">Loading Cey-Bot CRM...</span>
@@ -106,8 +106,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     )
   }
 
+  const isInbox = pathname === '/inbox'
+
   return (
-    <div className="flex min-h-screen bg-slate-50">
+    <div
+      className={clsx(
+        'flex w-full max-w-full overflow-x-hidden bg-slate-50',
+        isInbox ? 'h-[100dvh] overflow-hidden' : 'min-h-[100dvh]'
+      )}
+    >
       {/* Mobile backdrop */}
       {mobileOpen && (
         <div
@@ -251,15 +258,16 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </aside>
 
       {/* Main Content */}
-      <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-20 flex h-14 items-center justify-between border-b border-slate-200 bg-white/90 px-4 backdrop-blur lg:hidden">
+      <div className={clsx('flex min-w-0 flex-1 flex-col', isInbox && 'h-full overflow-hidden')}>
+        <header className="safe-top sticky top-0 z-20 flex h-14 shrink-0 items-center justify-between border-b border-slate-200 bg-white/95 px-3 backdrop-blur lg:hidden">
           <button
             onClick={() => setMobileOpen(true)}
+            aria-label="Open menu"
             className="rounded-lg p-2 text-slate-600 hover:bg-slate-100"
           >
             <Menu className="h-5 w-5" />
           </button>
-          <span className="text-sm font-bold text-slate-900">Cey-Bot · CeyRaa</span>
+          <span className="truncate text-sm font-bold text-slate-900">Cey-Bot · CeyRaa</span>
           <button
             onClick={togglePushAlerts}
             disabled={pushBusy}
@@ -273,7 +281,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </button>
         </header>
 
-        <main className={clsx('flex-1', pathname === '/inbox' ? 'p-0' : 'p-4 sm:p-6 lg:p-8')}>
+        <main
+          className={clsx(
+            'min-w-0 flex-1',
+            isInbox ? 'overflow-hidden p-0' : 'p-3.5 sm:p-6 lg:p-8 safe-bottom'
+          )}
+        >
           {children}
         </main>
       </div>
