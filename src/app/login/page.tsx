@@ -79,7 +79,6 @@ export default function LoginPage() {
             {submitting ? 'Signing in...' : 'Sign in to Dashboard'}
           </Button>
         </form>
-
         <div className="mt-6 rounded-lg bg-slate-50 p-3 text-[11px] text-slate-500">
           <p className="font-semibold text-slate-700">Seeded Demo Accounts:</p>
           <p>Admin: info.ceyraa@gmail.com / Admin@123</p>
