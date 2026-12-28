@@ -14,6 +14,7 @@ export default function SettingsPage() {
   const [aiCfg, setAiCfg] = useState<any>(null)
   const [aiApiKey, setAiApiKey] = useState('')
   const [escalationText, setEscalationText] = useState('')
+  const [ignoredPhonesText, setIgnoredPhonesText] = useState('')
   const [connTest, setConnTest] = useState<any>(null)
 
   const [kbEntries, setKbEntries] = useState<any[]>([])
@@ -44,6 +45,7 @@ export default function SettingsPage() {
     ])
     setAiCfg(ai)
     setEscalationText((ai?.escalationKeywords || []).join(', '))
+    setIgnoredPhonesText((ai?.ignoredPhones || []).join(', '))
     setKbEntries(kb || [])
     setTemplates(tpls || [])
     setWaStatus(wa)
@@ -82,6 +84,10 @@ export default function SettingsPage() {
         returnPolicyText: aiCfg.returnPolicyText,
         defaultDeliveryCost: Number(aiCfg.defaultDeliveryCost ?? 400),
         escalationKeywords: escalationText
+          .split(',')
+          .map((s) => s.trim())
+          .filter(Boolean),
+        ignoredPhones: ignoredPhonesText
           .split(',')
           .map((s) => s.trim())
           .filter(Boolean)
@@ -271,6 +277,18 @@ export default function SettingsPage() {
                   className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
                 />
               </div>
+            </div>
+
+            <div>
+              <label className="mb-1 block text-xs font-medium">
+                Ignored Phone Numbers — Personal / Team / Fabric & Garment Suppliers (comma-separated)
+              </label>
+              <input
+                value={ignoredPhonesText}
+                onChange={(e) => setIgnoredPhonesText(e.target.value)}
+                placeholder="e.g. 0783867799, 0771234567 (AI stays silent unless they click a paid Ad)"
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-mono"
+              />
             </div>
 
             <div className="flex items-center gap-6 pt-2 text-sm">

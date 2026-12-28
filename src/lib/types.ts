@@ -91,6 +91,9 @@ export interface AdProductMapping {
   primaryDesignCode: string
   primaryDesignName: string
   secondaryDesignIds: string[]
+  freeDelivery?: boolean
+  discountText?: string | null
+  multiBuyOfferText?: string | null
   customGreeting?: string | null
   promoNotes?: string | null
   isActive: boolean

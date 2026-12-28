@@ -55,6 +55,9 @@ export default function AdMappingsPage() {
   const [primaryDesignId, setPrimaryDesignId] = useState('')
   const [primaryDesignCode, setPrimaryDesignCode] = useState('')
   const [primaryDesignName, setPrimaryDesignName] = useState('')
+  const [freeDelivery, setFreeDelivery] = useState(false)
+  const [discountText, setDiscountText] = useState('')
+  const [multiBuyOfferText, setMultiBuyOfferText] = useState('')
   const [customGreeting, setCustomGreeting] = useState('')
   const [promoNotes, setPromoNotes] = useState('')
   const [saving, setSaving] = useState(false)
@@ -100,6 +103,9 @@ export default function AdMappingsPage() {
     setPrimaryDesignId('')
     setPrimaryDesignCode('')
     setPrimaryDesignName('')
+    setFreeDelivery(false)
+    setDiscountText('')
+    setMultiBuyOfferText('')
     setCustomGreeting('')
     setPromoNotes('')
     setProductSearch('')
@@ -170,6 +176,9 @@ export default function AdMappingsPage() {
     setPrimaryDesignId(m.primaryDesignId)
     setPrimaryDesignCode(m.primaryDesignCode)
     setPrimaryDesignName(m.primaryDesignName)
+    setFreeDelivery(Boolean(m.freeDelivery))
+    setDiscountText(m.discountText || '')
+    setMultiBuyOfferText(m.multiBuyOfferText || '')
     setCustomGreeting(m.customGreeting || '')
     setPromoNotes(m.promoNotes || '')
     setShowForm(true)
@@ -197,6 +206,9 @@ export default function AdMappingsPage() {
         primaryDesignId: primaryDesignId.trim(),
         primaryDesignCode: primaryDesignCode.trim(),
         primaryDesignName: primaryDesignName.trim(),
+        freeDelivery,
+        discountText: discountText.trim() || null,
+        multiBuyOfferText: multiBuyOfferText.trim() || null,
         customGreeting: customGreeting.trim() || null,
         promoNotes: promoNotes.trim() || null,
         isActive: true
@@ -486,14 +498,52 @@ export default function AdMappingsPage() {
                       className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
                     />
                   </div>
+                  <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 space-y-2.5">
+                    <p className="text-[11px] font-bold uppercase tracking-wide text-slate-600">
+                      Delivery & Promo Offers for This Dress
+                    </p>
+                    <label className="flex items-center gap-2 text-xs font-medium text-slate-800">
+                      <input
+                        type="checkbox"
+                        checked={freeDelivery}
+                        onChange={(e) => setFreeDelivery(e.target.checked)}
+                        className="h-4 w-4 rounded border-slate-300 text-indigo-600"
+                      />
+                      Free Delivery (LKR 0 — otherwise standard LKR 450 COD applies)
+                    </label>
+                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                      <div>
+                        <label className="mb-1 block text-[11px] font-medium text-slate-600">
+                          Discount Offer (optional)
+                        </label>
+                        <input
+                          value={discountText}
+                          onChange={(e) => setDiscountText(e.target.value)}
+                          placeholder="e.g. 10% OFF / LKR 500 OFF"
+                          className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+                        />
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-[11px] font-medium text-slate-600">
+                          Multi-Buy Offer (optional)
+                        </label>
+                        <input
+                          value={multiBuyOfferText}
+                          onChange={(e) => setMultiBuyOfferText(e.target.value)}
+                          placeholder="e.g. Buy 2+ for Free Delivery"
+                          className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+                        />
+                      </div>
+                    </div>
+                  </div>
                   <div>
                     <label className="mb-1 block text-xs font-medium text-slate-700">
-                      Promo Notes (optional)
+                      Extra Promo Notes (optional)
                     </label>
                     <input
                       value={promoNotes}
                       onChange={(e) => setPromoNotes(e.target.value)}
-                      placeholder="e.g. Free delivery when ordering 2+ pieces"
+                      placeholder="Any other special terms for this ad..."
                       className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
                     />
                   </div>
@@ -570,6 +620,27 @@ export default function AdMappingsPage() {
                       ({m.primaryDesignCode})
                     </span>
                   </p>
+                  <div className="mt-1.5 flex flex-wrap gap-1.5">
+                    <span
+                      className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                        m.freeDelivery
+                          ? 'bg-emerald-100 text-emerald-700'
+                          : 'bg-slate-200/80 text-slate-700'
+                      }`}
+                    >
+                      {m.freeDelivery ? 'Free Delivery' : 'Delivery: LKR 450'}
+                    </span>
+                    {m.discountText && (
+                      <span className="rounded-full bg-rose-100 px-2 py-0.5 text-[10px] font-semibold text-rose-700">
+                        {m.discountText}
+                      </span>
+                    )}
+                    {m.multiBuyOfferText && (
+                      <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-800">
+                        {m.multiBuyOfferText}
+                      </span>
+                    )}
+                  </div>
                 </div>
 
                 <dl className="mt-3 space-y-1 text-xs text-slate-600">

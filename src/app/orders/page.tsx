@@ -1,8 +1,8 @@
 'use client'
 
 import React, { useEffect, useState } from 'react'
-import { CheckCircle2, RefreshCw, ShoppingBag, XCircle } from 'lucide-react'
-import { apiFetch } from '@/lib/api'
+import { CheckCircle2, ExternalLink, RefreshCw, ShoppingBag, XCircle } from 'lucide-react'
+import { apiFetch, buildAdminHubSsoUrl } from '@/lib/api'
 import { formatCurrency } from '@/lib/types'
 import { Button, Card, EmptyState, PageHeader } from '@/components/ui/primitives'
 
@@ -170,10 +170,17 @@ export default function OrdersPage() {
                             <XCircle className="h-4 w-4 text-rose-600" />
                           </Button>
                         </div>
+                      ) : o.syncedToBackend ? (
+                        <a
+                          href={buildAdminHubSsoUrl('/customer-orders')}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700 hover:bg-emerald-100"
+                        >
+                          View in Admin Hub <ExternalLink className="h-3 w-3" />
+                        </a>
                       ) : (
-                        <span className="text-xs text-emerald-700 font-medium">
-                          {o.syncedToBackend ? 'Synced ✓' : '—'}
-                        </span>
+                        <span className="text-xs text-slate-400">—</span>
                       )}
                     </td>
                   </tr>

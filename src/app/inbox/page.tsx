@@ -14,10 +14,11 @@ import {
   PlayCircle,
   Search,
   Send,
+  ShoppingBag,
   Sparkles,
   User
 } from 'lucide-react'
-import { apiFetch } from '@/lib/api'
+import { apiFetch, buildAdminHubSsoUrl } from '@/lib/api'
 import { formatCurrency, formatRelativeTime } from '@/lib/types'
 import { Button, EmptyState, LeadStatusBadge } from '@/components/ui/primitives'
 
@@ -26,7 +27,9 @@ export default function InboxPage() {
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [activeConv, setActiveConv] = useState<any | null>(null)
   const [search, setSearch] = useState('')
-  const [filterMode, setFilterMode] = useState<'ALL' | 'NEEDS_HUMAN' | 'AI' | 'UNREAD'>('ALL')
+  const [filterMode, setFilterMode] = useState<'ALL' | 'ORDERS' | 'NEEDS_HUMAN' | 'UNREAD'>('ALL')
+  const [confirmingOrderId, setConfirmingOrderId] = useState<string | null>(null)
+  const [orderNotice, setOrderNotice] = useState('')
 
   const [replyText, setReplyText] = useState('')
   const [imageUrl, setImageUrl] = useState('')
@@ -42,15 +45,42 @@ export default function InboxPage() {
   const loadConversations = async () => {
     const params = new URLSearchParams()
     if (search) params.set('search', search)
-    if (filterMode === 'AI') params.set('handlerMode', 'AI')
     if (filterMode === 'UNREAD') params.set('unreadOnly', 'true')
     const list = await apiFetch<any[]>(`/api/bot/conversations?${params.toString()}`)
     const filtered =
-      filterMode === 'NEEDS_HUMAN'
-        ? list.filter((c) => c.needsHumanAttention || c.handlerMode === 'HUMAN')
-        : list
-    setConversations(filtered)
-    setSelectedId((curr) => curr || (filtered.length > 0 ? filtered[0].id : null))
+      filterMode === 'ORDERS'
+        ? list.filter((c) => c.hasOrderAction)
+        : filterMode === 'NEEDS_HUMAN'
+          ? list.filter((c) => c.needsHumanAttention || (!c.hasOrderAction && c.handlerMode === 'HUMAN'))
+          : list
+    // Prioritize RED (Order Action) -> AMBER (Needs Human) -> Latest message
+    const sorted = [...filtered].sort((a, b) => {
+      const score = (x: any) => (x.hasOrderAction ? 2 : x.needsHumanAttention ? 1 : 0)
+      const diff = score(b) - score(a)
+      if (diff !== 0) return diff
+      return new Date(b.lastMessageAt).getTime() - new Date(a.lastMessageAt).getTime()
+    })
+    setConversations(sorted)
+    setSelectedId((curr) => curr || (sorted.length > 0 ? sorted[0].id : null))
+  }
+
+  const handleConfirmPendingOrder = async (orderId: string) => {
+    setConfirmingOrderId(orderId)
+    setOrderNotice('')
+    try {
+      const res = await apiFetch<any>(`/api/bot/orders/${orderId}/sync`, { method: 'POST' })
+      if (res.success) {
+        setOrderNotice(`Order confirmed in CeyRaa! Ref: ${res.order.externalOrderId}`)
+      } else {
+        setOrderNotice(`Could not confirm yet: ${res.error}`)
+      }
+      if (activeConv) await loadConversationDetail(activeConv.id)
+      await loadConversations()
+    } catch (e: any) {
+      setOrderNotice(e.message)
+    } finally {
+      setConfirmingOrderId(null)
+    }
   }
 
   const loadConversationDetail = async (id: string) => {
@@ -111,6 +141,17 @@ export default function InboxPage() {
     } finally {
       setSending(false)
     }
+  }
+
+  const handleToggleIgnoreContact = async () => {
+    if (!activeConv) return
+    const nextVal = !Boolean(activeConv.customer?.isSupplierOrInternal)
+    await apiFetch(`/api/bot/conversations/${activeConv.id}/ignore-contact`, {
+      method: 'PATCH',
+      body: JSON.stringify({ isSupplierOrInternal: nextVal })
+    })
+    await loadConversationDetail(activeConv.id)
+    await loadConversations()
   }
 
   const handleToggleAi = async () => {
@@ -174,8 +215,8 @@ export default function InboxPage() {
             {(
               [
                 ['ALL', 'All'],
+                ['ORDERS', 'Orders'],
                 ['NEEDS_HUMAN', 'Human'],
-                ['AI', 'AI'],
                 ['UNREAD', 'Unread']
               ] as const
             ).map(([tab, label]) => (
@@ -183,7 +224,13 @@ export default function InboxPage() {
                 key={tab}
                 onClick={() => setFilterMode(tab)}
                 className={`rounded-md py-1 font-medium ${
-                  filterMode === tab ? 'bg-white text-indigo-700 shadow-sm' : 'text-slate-600'
+                  filterMode === tab
+                    ? tab === 'ORDERS'
+                      ? 'bg-rose-600 text-white shadow-sm'
+                      : tab === 'NEEDS_HUMAN'
+                        ? 'bg-amber-500 text-white shadow-sm'
+                        : 'bg-white text-indigo-700 shadow-sm'
+                    : 'text-slate-600'
                 }`}
               >
                 {label}
@@ -202,15 +249,35 @@ export default function InboxPage() {
           ) : (
             conversations.map((c) => {
               const selected = c.id === selectedId
+              const isOrderAction = Boolean(c.hasOrderAction)
+              const isHumanAction = !isOrderAction && Boolean(c.needsHumanAttention)
               return (
                 <button
                   key={c.id}
                   onClick={() => setSelectedId(c.id)}
                   className={`flex w-full items-start gap-3 p-3.5 text-left transition-colors ${
-                    selected ? 'bg-indigo-50/70' : 'hover:bg-slate-50'
+                    isOrderAction
+                      ? selected
+                        ? 'border-l-4 border-l-rose-600 bg-rose-100/80'
+                        : 'border-l-4 border-l-rose-500 bg-rose-50/80 hover:bg-rose-100/60'
+                      : isHumanAction
+                        ? selected
+                          ? 'border-l-4 border-l-amber-600 bg-amber-100/80'
+                          : 'border-l-4 border-l-amber-500 bg-amber-50/80 hover:bg-amber-100/60'
+                        : selected
+                          ? 'bg-indigo-50/70'
+                          : 'hover:bg-slate-50'
                   }`}
                 >
-                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-indigo-100 text-xs font-bold text-indigo-700">
+                  <div
+                    className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-xs font-bold ${
+                      isOrderAction
+                        ? 'bg-rose-600 text-white'
+                        : isHumanAction
+                          ? 'bg-amber-500 text-white'
+                          : 'bg-indigo-100 text-indigo-700'
+                    }`}
+                  >
                     {(c.customer?.name || c.customer?.phone || '?').slice(0, 2).toUpperCase()}
                   </div>
                   <div className="min-w-0 flex-1">
@@ -222,13 +289,17 @@ export default function InboxPage() {
                         {formatRelativeTime(c.lastMessageAt)}
                       </span>
                     </div>
-                    <p className="mt-0.5 truncate text-xs text-slate-500">
+                    <p className="mt-0.5 truncate text-xs text-slate-600">
                       {c.lastMessagePreview || 'No messages'}
                     </p>
                     <div className="mt-1.5 flex items-center justify-between gap-1">
-                      {c.needsHumanAttention ? (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-800">
-                          <AlertCircle className="h-2.5 w-2.5" /> Needs Human
+                      {isOrderAction ? (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-rose-600 px-2 py-0.5 text-[10px] font-bold text-white">
+                          <ShoppingBag className="h-2.5 w-2.5" /> Order Action
+                        </span>
+                      ) : isHumanAction ? (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-amber-500 px-2 py-0.5 text-[10px] font-bold text-white">
+                          <AlertCircle className="h-2.5 w-2.5" /> Human Needed
                         </span>
                       ) : (
                         <span
@@ -290,9 +361,14 @@ export default function InboxPage() {
                     <Clock className="mr-1 inline h-3 w-3" />
                     {windowOpen ? 'Inside 24h Meta window' : 'Outside 24h window (Templates only)'}
                   </span>
+                  {activeConv.hasOrderAction && (
+                    <span className="rounded bg-rose-600 px-2 py-0.5 font-bold text-white">
+                      🔴 Converted Order Pending Your Review
+                    </span>
+                  )}
                   {activeConv.needsHumanAttention && (
-                    <span className="rounded bg-amber-100 px-2 py-0.5 font-semibold text-amber-800">
-                      AI stayed silent · {activeConv.escalationReason || 'Waiting for human reply'}
+                    <span className="rounded bg-amber-500 px-2 py-0.5 font-bold text-white">
+                      🟠 Needs Human · {activeConv.escalationReason || 'AI stayed silent'}
                     </span>
                   )}
                   {!activeConv.aiEnabled && !activeConv.needsHumanAttention && (
@@ -520,6 +596,19 @@ export default function InboxPage() {
               Language:{' '}
               <strong className="uppercase">{activeConv.customer?.preferredLanguage}</strong>
             </p>
+            <button
+              type="button"
+              onClick={handleToggleIgnoreContact}
+              className={`mt-2.5 w-full rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold transition-colors ${
+                activeConv.customer?.isSupplierOrInternal
+                  ? 'border-slate-400 bg-slate-800 text-white hover:bg-slate-700'
+                  : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
+              }`}
+            >
+              {activeConv.customer?.isSupplierOrInternal
+                ? 'Supplier / Team (AI Ignored) ✓'
+                : 'Mark as Supplier / Team (Ignore AI)'}
+            </button>
           </div>
 
           {activeConv.lead && (
@@ -606,13 +695,54 @@ export default function InboxPage() {
                 <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">
                   Orders ({activeConv.lead.orders?.length || 0})
                 </p>
+                {orderNotice && (
+                  <div className="rounded-lg bg-indigo-50 p-2 text-[11px] font-medium text-indigo-800">
+                    {orderNotice}
+                  </div>
+                )}
                 {(activeConv.lead.orders || []).map((o: any) => (
-                  <div key={o.id} className="rounded-lg border border-slate-200 p-2.5">
+                  <div
+                    key={o.id}
+                    className={`rounded-lg border p-2.5 space-y-1.5 ${
+                      o.status === 'PENDING_CONFIRMATION'
+                        ? 'border-rose-300 bg-rose-50/70'
+                        : 'border-slate-200'
+                    }`}
+                  >
                     <div className="flex justify-between font-semibold">
                       <span>{o.externalOrderId || o.orderNumber}</span>
                       <span>{formatCurrency(o.totalAmount)}</span>
                     </div>
-                    <p className="mt-0.5 text-[11px] text-slate-500">Status: {o.status}</p>
+                    <p className="text-[11px] text-slate-700">
+                      {o.customerName} · {o.phone1}
+                    </p>
+                    <p className="text-[11px] text-slate-500">{o.deliveryAddress}</p>
+                    <p className="text-[11px] font-semibold text-slate-600">
+                      Status: {o.status} · Delivery:{' '}
+                      {Number(o.deliveryCost) === 0 ? 'FREE' : formatCurrency(o.deliveryCost)}
+                    </p>
+                    {!o.syncedToBackend && o.status !== 'CANCELLED' ? (
+                      <Button
+                        size="sm"
+                        variant="danger"
+                        className="w-full mt-1"
+                        disabled={confirmingOrderId === o.id}
+                        onClick={() => handleConfirmPendingOrder(o.id)}
+                      >
+                        {confirmingOrderId === o.id
+                          ? 'Confirming...'
+                          : 'Confirm & Send to CeyRaa'}
+                      </Button>
+                    ) : o.syncedToBackend ? (
+                      <a
+                        href={buildAdminHubSsoUrl('/customer-orders')}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="mt-1 block w-full rounded-lg border border-emerald-200 bg-emerald-50 py-1.5 text-center text-[11px] font-semibold text-emerald-700 hover:bg-emerald-100"
+                      >
+                        View in Admin Hub ↗
+                      </a>
+                    ) : null}
                   </div>
                 ))}
               </div>

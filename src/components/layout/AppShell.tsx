@@ -6,8 +6,11 @@ import { usePathname } from 'next/navigation'
 import clsx from 'clsx'
 import {
   BarChart3,
+  Bell,
+  BellOff,
   Bot,
   Clock,
+  ExternalLink,
   LayoutDashboard,
   Link2,
   LogOut,
@@ -19,7 +22,14 @@ import {
   X
 } from 'lucide-react'
 import { useAuth } from '@/lib/auth-context'
-import { apiFetch } from '@/lib/api'
+import { apiFetch, buildAdminHubSsoUrl } from '@/lib/api'
+import {
+  disablePhonePushNotifications,
+  enablePhonePushNotifications,
+  getCurrentPushSubscription,
+  isPushSupported,
+  registerPwaServiceWorker
+} from '@/lib/push'
 
 const NAV_ITEMS = [
   { href: '/', label: 'Overview', icon: LayoutDashboard },
@@ -38,6 +48,38 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [mobileOpen, setMobileOpen] = useState(false)
   const [ceyraaOnline, setCeyraaOnline] = useState<boolean | null>(null)
   const [waConfigured, setWaConfigured] = useState<boolean | null>(null)
+  const [pushActive, setPushActive] = useState(false)
+  const [pushBusy, setPushBusy] = useState(false)
+  const [pushMessage, setPushMessage] = useState('')
+
+  useEffect(() => {
+    registerPwaServiceWorker().then(async () => {
+      if (isPushSupported()) {
+        const sub = await getCurrentPushSubscription()
+        setPushActive(Boolean(sub))
+      }
+    })
+  }, [])
+
+  const togglePushAlerts = async () => {
+    setPushBusy(true)
+    setPushMessage('')
+    try {
+      if (pushActive) {
+        await disablePhonePushNotifications()
+        setPushActive(false)
+      } else {
+        const res = await enablePhonePushNotifications()
+        if (res.ok) {
+          setPushActive(true)
+        } else if (res.error) {
+          setPushMessage(res.error)
+        }
+      }
+    } finally {
+      setPushBusy(false)
+    }
+  }
 
   useEffect(() => {
     if (!user) return
@@ -121,7 +163,40 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               </Link>
             )
           })}
+
+          <div className="pt-3 mt-3 border-t border-slate-100">
+            <a
+              href={buildAdminHubSsoUrl('/customer-orders')}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex items-center justify-between rounded-lg border border-indigo-200 bg-indigo-50/70 px-3 py-2.5 text-xs font-semibold text-indigo-700 transition-colors hover:bg-indigo-100"
+            >
+              <span className="flex items-center gap-2">
+                <ShoppingBag className="h-4 w-4" />
+                Open Admin Hub
+              </span>
+              <ExternalLink className="h-3.5 w-3.5" />
+            </a>
+          </div>
         </nav>
+
+        {/* Phone Push Alerts Toggle (PWA) */}
+        <div className="border-t border-slate-100 px-3 py-2.5">
+          <button
+            onClick={togglePushAlerts}
+            disabled={pushBusy}
+            className={clsx(
+              'flex w-full items-center justify-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold transition-colors',
+              pushActive
+                ? 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
+                : 'bg-indigo-600 text-white hover:bg-indigo-700'
+            )}
+          >
+            {pushActive ? <Bell className="h-3.5 w-3.5" /> : <BellOff className="h-3.5 w-3.5" />}
+            {pushBusy ? 'Updating...' : pushActive ? 'Phone Alerts ON' : 'Enable Phone Alerts'}
+          </button>
+          {pushMessage && <p className="mt-1.5 text-[10px] text-rose-600">{pushMessage}</p>}
+        </div>
 
         {/* Integration Health Strip */}
         <div className="border-t border-slate-100 px-4 py-3 text-xs space-y-1.5">
@@ -185,7 +260,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <Menu className="h-5 w-5" />
           </button>
           <span className="text-sm font-bold text-slate-900">Cey-Bot · CeyRaa</span>
-          <div className="w-8" />
+          <button
+            onClick={togglePushAlerts}
+            disabled={pushBusy}
+            title={pushActive ? 'Phone Alerts ON' : 'Enable Phone Alerts'}
+            className={clsx(
+              'rounded-lg p-2',
+              pushActive ? 'bg-emerald-50 text-emerald-600' : 'bg-indigo-50 text-indigo-600'
+            )}
+          >
+            {pushActive ? <Bell className="h-4 w-4" /> : <BellOff className="h-4 w-4" />}
+          </button>
         </header>
 
         <main className={clsx('flex-1', pathname === '/inbox' ? 'p-0' : 'p-4 sm:p-6 lg:p-8')}>

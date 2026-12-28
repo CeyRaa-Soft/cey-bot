@@ -60,3 +60,22 @@ export async function apiFetch<T = any>(
 export function getApiBaseUrl(): string {
   return API_BASE
 }
+
+export function consumeHashAuthToken(): string | null {
+  if (typeof window === 'undefined') return null
+  const hash = window.location.hash || ''
+  const match = hash.match(/auth_token=([^&]+)/)
+  if (!match?.[1]) return null
+  const token = decodeURIComponent(match[1])
+  setStoredToken(token)
+  window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}`)
+  return token
+}
+
+export function buildAdminHubSsoUrl(path = '/customer-orders'): string {
+  const base = (
+    process.env.NEXT_PUBLIC_ADMIN_HUB_URL || 'https://ceyraa-admin.vercel.app'
+  ).replace(/\/+$/, '')
+  const token = getStoredToken()
+  return token ? `${base}${path}#auth_token=${encodeURIComponent(token)}` : `${base}${path}`
+}

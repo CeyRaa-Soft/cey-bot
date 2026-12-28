@@ -2,7 +2,7 @@
 
 import React, { createContext, useContext, useEffect, useState } from 'react'
 import { usePathname, useRouter } from 'next/navigation'
-import { apiFetch, getStoredToken, setStoredToken } from './api'
+import { apiFetch, consumeHashAuthToken, getStoredToken, setStoredToken } from './api'
 import { AuthUser } from './types'
 
 interface AuthContextValue {
@@ -26,7 +26,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const pathname = usePathname()
 
   useEffect(() => {
-    const token = getStoredToken()
+    const hashToken = consumeHashAuthToken()
+    const token = hashToken || getStoredToken()
     if (!token) {
       setLoading(false)
       if (pathname !== '/login') {
